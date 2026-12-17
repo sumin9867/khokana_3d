@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Khokana 3D</title>
+<meta name="theme-color" content="#f2e7d3">
+<link href="vendor/maplibre-gl.css" rel="stylesheet">
+<link href="style.css" rel="stylesheet">
+<script src="vendor/maplibre-gl.js"></script>
+<script src="vendor/three.min.js"></script>
+
+</head>
+<body>
+<div id="map"></div>
+<script>
+// Plain old JavaScript: tells people with an outdated browser what to do instead of showing an empty page.
+(function () {
+  var problem = '', gl;
+  try { new Function('var a = {}; return a?.b ?? 1'); } catch (e) { problem = 'This map needs a newer browser. Please update "Android System WebView" and Chrome from the Play Store.'; }
+  try { var c = document.createElement('canvas'); gl = c.getContext('webgl2') || c.getContext('webgl'); if (gl && gl.getExtension('WEBGL_lose_context')) gl.getExtension('WEBGL_lose_context').loseContext(); } catch (e) { gl = null; }
+  if (!problem && !gl) problem = 'This phone cannot draw the map, because its graphics (WebGL) are switched off or not supported.';
+  if (problem) {
+    var box = document.createElement('p'); box.className = 'problem'; box.setAttribute('role', 'alert'); box.appendChild(document.createTextNode(problem)); document.body.appendChild(box);
+    var text = JSON.stringify({type: 'error', message: problem}), app = window.Khokana3DHost || window.ReactNativeWebView;
+    if (app) app.postMessage(text);
+  }
+  // Small things missing in browsers from 2020 to 2022.
+  if (!Object.hasOwn) Object.hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+  if (!Array.prototype.at) Object.defineProperty(Array.prototype, 'at', {value: function (i) { return this[i < 0 ? this.length + i : i]; }});
+  if (!Element.prototype.replaceChildren) Element.prototype.replaceChildren = function () { this.textContent = ''; this.append.apply(this, arguments); };
+})();
+</script>
+
+<button id="home" class="pill round" aria-label="Back to Rudrayani Temple" title="Back to Rudrayani Temple">
+  <svg viewBox="0 0 24 24"><path d="M12 2v3M8 9l4-4 4 4zM9 9v3M15 9v3M5 15l3-3h8l3 3zM7 15v5M17 15v5M4 20h16M11 20v-3h2v3"/></svg>
+</button>
+
+<div id="search" role="search">
+  <label class="pill">
+    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
+    <input id="q" type="search" placeholder="Search Khokana" autocomplete="off" aria-label="Search Khokana" aria-controls="results">
+    <kbd>/</kbd>
+  </label>
+  <ul id="results" class="panel" hidden></ul>
+</div>
+
+<div id="tools" class="pill">
+  <button id="btn-photo" aria-label="Save a picture" title="Save a picture">
+    <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+  </button>
+  <button id="btn-layers" aria-label="Map layers" aria-expanded="false" title="Map layers">
+    <svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg>
+  </button>
+</div>
+
+<div id="nav">
+  <button id="compass" class="pill round" aria-label="Face north" title="Face north">
+    <svg viewBox="0 0 48 48"><path class="n" d="M24 13l4 11h-8z"/><path class="s" d="M24 35l4-11h-8z"/><text x="24" y="10">N</text></svg>
+  </button>
+  <button id="locate" class="pill round" aria-label="Follow my position" aria-pressed="false" title="Follow my position">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/></svg>
+  </button>
+  <div class="pill zoom">
+    <button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button>
+  </div>
+</div>
+
+<section id="layers" class="panel side" aria-label="Map layers" hidden>
+  <h2>Base map</h2>
+  <div class="seg">
+    <label><input type="radio" name="base" value="mini" checked><span>3D map</span></label>
+    <label><input type="radio" name="base" value="osm"><span>OSM</span></label>
+  </div>
+  <h2>Show</h2>
+  <label class="check"><input type="checkbox" data-layer="buildings" checked> Buildings</label>
+  <label class="check"><input type="checkbox" data-layer="roads" checked> Roads</label>
+  <label class="check"><input type="checkbox" data-layer="labels" checked> Labels</label>
+  <label class="check"><input type="checkbox" data-layer="landmarks" checked> Landmarks</label>
+  <label class="check"><input type="checkbox" data-layer="terrain" checked> Hills</label>
+  <h2>3D quality</h2>
+  <div class="seg">
+    <label><input type="radio" name="quality" value="auto" checked><span>Auto</span></label>
+    <label><input type="radio" name="quality" value="high"><span>High</span></label>
+    <label><input type="radio" name="quality" value="medium"><span>Mid</span></label>
+    <label><input type="radio" name="quality" value="low"><span>Low</span></label>
+    <label><input type="radio" name="quality" value="2d"><span>2D</span></label>
+  </div>
+</section>
+
+<div id="toast" class="dark" role="status" hidden></div>
+
+<article id="card" class="panel" hidden>
+  <button class="close" aria-label="Close">×</button>
+  <h2></h2><p class="ne" lang="ne"></p><p class="note"></p>
+</article>
+
+<div id="clock">
+  <div id="timebox" class="panel" hidden>
+    <label>Time of day <input id="time" type="range" min="0" max="23.99" step="0.05"></label>
+    <button id="now">Back to now</button>
+  </div>
+  <button id="btn-time" class="pill" aria-expanded="false" title="Change the time of day">
+    <svg viewBox="0 0 24 24"><g id="sun"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.400M18.4 5.6 17 7M7 17l-1.4 1.4"/></g><path id="moon" d="M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z"/></svg>
+    <b id="t"></b><span id="temp" hidden></span>
+  </button>
+</div>
+
+<div id="credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · Homes: <a href="https://sites.research.google/open-buildings/" target="_blank" rel="noopener">Google Open Buildings</a>/<a href="https://source.coop/vida/google-microsoft-osm-open-buildings" target="_blank" rel="noopener">VIDA</a> · Letters: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · Terrain: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Mapzen/AWS</a> · Weather: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a></div>
+
+<script src="data.js"></script>
+<script src="village.js"></script>
+<script src="models.js"></script>
+<script src="landmarks.js"></script>
+<script src="quality.js"></script>
+<script src="homes.js"></script>
+<script src="app.js"></script>
+<script src="track.js"></script>
+<script src="embed.js"></script>
+</body>
+</html>

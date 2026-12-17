@@ -3,7 +3,7 @@ const $ = s => document.querySelector(s);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const mix = (a, b, t) => a + (b - a) * t;
 const PLACES = Landmarks.PLACES, byId = id => PLACES.find(p => p.id === id);
-const START = {center: PLACES[0].at, zoom: 18.1, pitch: 62, bearing: -55};
+const START = {center: PLACES[0].at, zoom: 18.4, pitch: 60, bearing: -150};
 const metres = (m, min = 0) => ['interpolate', ['exponential', 2], ['zoom'], 10, ['max', min, ['/', m, 67.7]], 14, ['max', min, ['/', m, 4.23]], 22, ['*', m, 60.5]];
 const round = {'line-cap': 'round', 'line-join': 'round'};
 const text = (size, extra = {}) => ({'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': size, 'text-max-width': 8, ...extra});
@@ -57,10 +57,15 @@ const style = {
 const PALETTE = { // [day, sunrise/sunset, night]
   ground:  ['#b9c08a', '#c3ac7c', '#1c2530'], farm: ['#7fa650', '#9c9c52', '#17291f'], grass: ['#93b566', '#a9a663', '#1a2d22'], wood: ['#4f7a3d', '#667244', '#12221a'], town: ['#cfc1a0', '#d3b48b', '#2a2c38'], sand: ['#d6c79f', '#dcb98a', '#33343c'],
   f0: ['#6f9f42', '#8c9448', '#162a1d'], f1: ['#79a849', '#96994c', '#182d1f'], f2: ['#659639', '#858d42', '#14271b'], f3: ['#86b152', '#a2a253', '#1b3022'], f4: ['#9dbb58', '#b3aa58', '#213224'],
-  bund:    ['#47702c', '#656a33', '#0e1c14'], earth: ['#b39a78', '#bd9468', '#29262c'], water: ['#6f9d8c', '#b09a80', '#16303e'], road: ['#d8ccb2', '#dcbc94', '#45444e'], casing: ['#a89878', '#ab8a66', '#22232c'], path: ['#cdb98f', '#cfa97c', '#3a3840'],
+  bund:    ['#47702c', '#656a33', '#0e1c14'], earth: ['#b39a78', '#bd9468', '#29262c'], water: ['#6f9d8c', '#b09a80', '#16303e'], road: ['#cbc3b3', '#d3b796', '#45444e'], casing: ['#a09684', '#ab8a66', '#22232c'], path: ['#cdb98f', '#cfa97c', '#3a3840'],
   near:    ['#c9bda6', '#cbae8e', '#2c2f3c'], home: ['#b07a60', '#b5744f', '#463840'], home2: ['#c9bba2', '#cfae88', '#474a5c'], outside: ['#efe6d2', '#eecfa8', '#10131f'],
   sky: ['#79b4d8', '#6f7fae', '#0e1430'], horizon: ['#e6eee8', '#ffb789', '#2c355a'], ink: ['#4a382b', '#4a2f26', '#f5e8d0'], halo: ['#fff8ea', '#ffe6cb', '#1b2038'], sun: ['#fff4dc', '#ffb070', '#b9c0e0']
 };
+// The rice fields through the year, as in the drone photos: flooded for planting, green, and ripe.
+const SEASONS = {green: {}, planting: {f0: ['#cdb692', '#cfae80', '#2b2c30'], f1: ['#c2ad8e', '#c8a67c', '#292a2f'], f2: ['#d6c09c', '#d8b78a', '#303036'], f3: ['#b4a78f', '#bb9d7c', '#26292e'], f4: ['#8db35a', '#a3a159', '#1c3023'], farm: ['#c4b08e', '#c6a67c', '#282a2e'], bund: ['#5d7a3c', '#73753f', '#16241a']},
+  harvest: {f0: ['#c2a945', '#cb9f45', '#2c2a1c'], f1: ['#ccb552', '#d3a84c', '#302d1e'], f2: ['#b59f45', '#be9444', '#29271b'], f3: ['#a3a34c', '#b09849', '#26281b'], f4: ['#d8c468', '#dcb55c', '#34301f'], farm: ['#bda74c', '#c69c48', '#2a281c'], bund: ['#7c7a34', '#857137', '#1c1d13']}};
+for (const k of ['f0', 'f1', 'f2', 'f3', 'f4', 'farm', 'bund']) SEASONS.green[k] = PALETTE[k];
+function setSeason(name) { if (!SEASONS[name]) throw new Error('Unknown season: ' + name); Object.assign(PALETTE, SEASONS[name]); applyTime(); }
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const ramp = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 let sunrise = 6.2, sunset = 18.1, pickedHour = null;
@@ -152,8 +157,8 @@ const DRAW = {
 function signImage(name) {
   const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 64; x.scale(2, 2);
   if (name === 'brick') { // herringbone paving with stone edges, across the width of the street
-    const n = 64; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#b98a6c'; x.fillRect(0, 0, n, n);
-    for (let j = 0; j < 16; j++) for (let i = 0; i < 8; i++) { const t = (i * 7 + j * 13) % 5; x.fillStyle = ['#b07c60', '#bd8d6e', '#a87458', '#c29678', '#b58468'][t]; x.fillRect(i * 8 + (j % 2) * 4 + 0.5, j * 4 + 0.5, 7, 3); }
+    const n = 64; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#a98a70'; x.fillRect(0, 0, n, n);
+    for (let j = 0; j < 16; j++) for (let i = 0; i < 8; i++) { const t = (i * 7 + j * 13) % 5; x.fillStyle = ['#a5836a', '#b08d73', '#9d7a62', '#b5957b', '#a98870'][t]; x.fillRect(i * 8 + (j % 2) * 4 + 0.5, j * 4 + 0.5, 7, 3); }
     x.fillStyle = '#b5aa98'; x.fillRect(0, 0, n, 6); x.fillRect(0, 58, n, 6); x.fillStyle = '#8d8373'; for (let i = 0; i < n; i += 16) { x.fillRect(i, 0, 1, 6); x.fillRect(i, 58, 1, 6); }
     return x.getImageData(0, 0, n, n);
   } else if (DRAW[name]) {
@@ -244,7 +249,7 @@ function applyLayers() {
   map.setPaintProperty('building', 'fill-antialias', !Quality.level.lite);
   map.triggerRepaint();
 }
-$('#layers').onchange = e => { if (e.target.name === 'quality') Quality.set(e.target.value); else applyLayers(); };
+$('#layers').onchange = e => { if (e.target.name === 'quality') Quality.set(e.target.value); else if (e.target.name === 'season') setSeason(e.target.value); else applyLayers(); };
 
 const takePhoto = () => new Promise(done => {
   map.once('render', () => { // the drawing buffer is only readable during a frame

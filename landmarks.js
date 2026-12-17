@@ -2,7 +2,7 @@
 // real positions (OpenStreetMap). Sizes in metres; a model faces +z before it is turned. Load after village.js.
 const Landmarks = (() => {
   const mat = c => new THREE.MeshLambertMaterial({color: c, flatShading: true});
-  const BRICK = mat('#7d2f26'), DARK = mat('#75402f'), WOOD = mat('#3a2419'), TILE = mat('#8a6250'), CLAY = mat('#a1705a'), SLATE = mat('#4f4a4c'), GOLD = mat('#e3ac32'),
+  const BRICK = mat('#7d2f26'), DARK = mat('#75402f'), WOOD = mat('#3a2419'), TILE = mat('#8a6250'), CLAY = mat('#a1705a'), SLATE = mat('#4f4a4c'), ORANGE = mat('#b04a31'), TERRA = mat('#b8683f'), PALE = mat('#e4ddcf'), ALGAE = mat('#93a765'), DEEP = mat('#2f5f5c'), PINK = mat('#b95553'), ROOFTOP = mat('#c4bdad'), GOLD = mat('#e3ac32'),
         STEP = mat('#9c7362'), STONE = mat('#b9aa95'), GLASS = mat('#1c1412'), WHITE = mat('#f1ece0'), RED = mat('#a32f25'), WATER = mat('#5d8f9c');
   const add = (g, geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
   const box = (g, w, h, d, m, x, y, z) => add(g, new THREE.BoxGeometry(w, h, d), m, x, y, z);
@@ -21,7 +21,7 @@ const Landmarks = (() => {
     const slab = (k, up, t, mm) => { const c = new THREE.CylinderGeometry(R * k, R * k, t, sides); c.rotateY(turn); add(g, c, mm, 0, y + up, 0).scale.set(w, 1, d); };
     slab(0.97, -0.06, 0.2, WOOD); slab(0.93, -0.32, 0.34, RED); // carved edge, then the red cloth below it
     for (let i = 0; i < sides; i++) for (let l = 1; l < 3; l++) { // ridge tiles down the corners
-      const p = new THREE.Vector3(...at(i, levels[l])), q = new THREE.Vector3(...at(i, levels[l + 1])), o = box(g, 0.22, 0.22, p.distanceTo(q), m === SLATE ? SLATE : DARK, 0, 0, 0);
+      const p = new THREE.Vector3(...at(i, levels[l])), q = new THREE.Vector3(...at(i, levels[l + 1])), o = box(g, 0.22, 0.22, p.distanceTo(q), m === SLATE ? SLATE : m === ORANGE || m === TERRA ? PALE : DARK, 0, 0, 0);
       o.position.copy(p).add(q).multiplyScalar(0.5); o.lookAt(q);
     }
   }
@@ -87,12 +87,45 @@ const Landmarks = (() => {
     add(g, new THREE.CylinderGeometry(0.6, 0.7, 0.55, 8), STONE, 1.2, 0.4, 3.9); return g; // stone lotus block
   }
   const lion = (g, x, z, s = 1) => { box(g, 0.55 * s, 0.3 * s, 0.75 * s, STONE, x, 0.25 * s, z); box(g, 0.36 * s, 0.75 * s, 0.5 * s, STONE, x, 0.75 * s, z); box(g, 0.4 * s, 0.4 * s, 0.4 * s, STONE, x, 1.25 * s, z + 0.12 * s); };
-  function rudrayani() { // three roofs, dark red walls, slanting struts, gilded top
-    const g = temple({steps: [[9.2, 9.2, 0.35], [8.2, 8.2, 0.65]], tiers: [{body: 7.4, roof: 12.8, y: 4.1, h: 2.5}, {body: 5, roof: 8.9, y: 8.1, h: 1.75}, {body: 3.3, roof: 5.8, y: 11.6, h: 1.6}], top: 0.55, stair: 0});
-    for (const k of [-1, 1]) lion(g, k * 1.7, 4.9, 0.9);
-    for (const [y, half, n] of [[3.55, 6.2, 26], [7.6, 4.3, 16], [11.1, 2.75, 12]]) around(g, 4, s => { for (let i = 0; i < n; i++) box(s, 0.16, 0.22, 0.03, i % 2 ? GOLD : RED, (i / (n - 1) - 0.5) * half * 1.9, y, half); }); // little bells and cloth under the eaves
-    const bell = new THREE.Group(); for (const k of [-0.6, 0.6]) box(bell, 0.2, 2.3, 0.2, STONE, k, 1.1, 0); box(bell, 1.7, 0.18, 0.4, WOOD, 0, 2.3, 0); add(bell, new THREE.CylinderGeometry(0.16, 0.36, 0.65, 12), GOLD, 0, 1.75, 0); bell.position.set(-3.9, 0, 5.6); g.add(bell);
+  function rudrayani() { // as rebuilt: three wide orange-red roofs with pale ridges, a row of golden tops, a long golden ribbon
+    const g = temple({steps: [[12.4, 12.4, 0.35], [10.6, 10.6, 0.65]], tiers: [{body: 8, roof: 13.6, y: 4.4, h: 2.9}, {body: 6.2, roof: 10.8, y: 8.7, h: 2.5}, {body: [5.2, 4.6], roof: [8.4, 7.8], y: 12.6, h: 2.3}], m: ORANGE, top: 0.5, stair: 0, spires: 0});
+    box(g, 2.9, 0.5, 0.9, GOLD, 0, 14.95, 0); for (let i = -2; i < 3; i++) finial(g, 15.1, i ? 0.34 : 0.62, i * 0.62);
+    const run = [[15, 0.5], [12.75, 4.0], [12.2, 4.1], [11, 2.9], [8.8, 5.5], [8.2, 5.6], [6.9, 3.9], [4.5, 6.9], [3.4, 7]]; // the ribbon lies on each roof and hangs at the eaves
+    for (let i = 1; i < run.length; i++) { const [y0, z0] = run[i - 1], [y1, z1] = run[i], o = box(g, 0.34, 0.06, Math.hypot(y1 - y0, z1 - z0) + 0.1, GOLD, 0, (y0 + y1) / 2 + 0.12, (z0 + z1) / 2 + 0.06); o.rotation.x = Math.atan2(y0 - y1, z1 - z0); }
+    for (const k of [-1, 1]) lion(g, k * 2, 6.4, 0.95);
+    for (const [y, half, n] of [[3.85, 6.6, 28], [8.15, 5.2, 22], [12.05, 3.75, 16]]) around(g, 4, s => { for (let i = 0; i < n; i++) box(s, 0.16, 0.24, 0.03, i % 2 ? GOLD : RED, (i / (n - 1) - 0.5) * half * 1.9, y, half); }); // little bells and cloth under the eaves
+    const bell = new THREE.Group(); for (const k of [-0.6, 0.6]) box(bell, 0.2, 2.3, 0.2, STONE, k, 1.1, 0); box(bell, 1.7, 0.18, 0.4, WOOD, 0, 2.3, 0); add(bell, new THREE.CylinderGeometry(0.16, 0.36, 0.65, 12), GOLD, 0, 1.75, 0); bell.position.set(5.2, 0, 7.4); g.add(bell);
     return g;
+  }
+  // One wing of a house: brick walls, timber windows, tiled roof with pale ridges
+  function wing(g, x, z, L, w, h, turn, m = TERRA) {
+    const s = new THREE.Group(); s.position.set(x, 0, z); s.rotation.y = turn; g.add(s); box(s, L, h + 2, w, BRICK, 0, h / 2 - 1, 0);
+    for (let f = 0; f < Math.round(h / 2.8); f++) for (let i = 0, n = Math.floor((L - 1) / 2.4); i < n; i++) for (const k of [-1, 1]) pane(s, (i - (n - 1) / 2) * 2.4, 1.5 + f * 2.8, k * w / 2, 0.95, 1.25);
+    const a = L / 2 + 0.4, b = w / 2 + 0.75, up = w * 0.36, r = a - b * 0.8, P = [[-a, h, -b], [a, h, -b], [a, h, b], [-a, h, b], [-r, h + up, 0], [r, h + up, 0]], pos = []; for (const t of [[3, 2, 5], [3, 5, 4], [1, 0, 4], [1, 4, 5], [0, 3, 4], [2, 1, 5]]) for (const i of t) pos.push(...P[i]);
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(pos, 3)); add(s, geo, m, 0, 0, 0); box(s, a * 2, 0.16, b * 2, WOOD, 0, h - 0.06, 0); box(s, r * 2, 0.22, 0.3, PALE, 0, h + up, 0);
+    for (const [i, j] of [[0, 4], [3, 4], [1, 5], [2, 5]]) { const p = new THREE.Vector3(...P[i]), q = new THREE.Vector3(...P[j]), o = box(s, 0.24, 0.16, p.distanceTo(q), PALE, 0, 0, 0); o.position.copy(p).add(q).multiplyScalar(0.5); o.lookAt(s.localToWorld(q.clone())); o.position.y += 0.06; }
+  }
+  function courtyard() { const g = new THREE.Group(); wing(g, 0, 4.3, 14.4, 4.2, 6.6, 0); wing(g, 0, -4.3, 14.4, 4.2, 5.8, 0); wing(g, -5.2, 0, 8, 3.8, 5.6, Math.PI / 2); wing(g, 5.2, 0, 8, 3.8, 5.6, Math.PI / 2); box(g, 7, 0.3, 4.6, STONE, 0, 0, 0); return g; }
+  function pondHouse() { // white terrace with a pink-red sheet roof along the pond side (+x)
+    const g = new THREE.Group(), w = 12.4, d = 19; box(g, w, 11, d, BRICK, 0, 3.5, 0); box(g, w - 4.2, 0.2, d - 0.4, ROOFTOP, -2, 9.05, 0); for (const [x, z, a, b] of [[-w / 2, 0, 0.2, d], [-2, d / 2, w - 4, 0.2], [-2, -d / 2, w - 4, 0.2]]) box(g, a, 0.9, b, WHITE, x, 9.4, z);
+    const r = box(g, 4.6, 0.14, d + 0.6, PINK, w / 2 - 1.7, 9.7, 0); r.rotation.z = -0.16; box(g, 0.15, 1.2, d, WHITE, 2.1, 9.5, 0);
+    for (let f = 0; f < 3; f++) { for (let i = 0; i < 6; i++) for (const k of [-1, 1]) pane(g, 0, 0, 0, 0.01, 0.01), box(g, 0.2, 1.5, 1.3, WHITE, k * w / 2, 1.6 + f * 3, (i - 2.5) * 3), box(g, 0.26, 1.2, 1, GLASS, k * w / 2, 1.6 + f * 3, (i - 2.5) * 3); for (let i = 0; i < 4; i++) for (const k of [-1, 1]) box(g, 1.3, 1.5, 0.2, WHITE, (i - 1.5) * 2.9, 1.6 + f * 3, k * d / 2), box(g, 1, 1.2, 0.26, GLASS, (i - 1.5) * 2.9, 1.6 + f * 3, k * d / 2); }
+    for (const z of [-7, -5.4]) add(g, new THREE.CylinderGeometry(0.6, 0.6, 1.4, 12), GLASS, -3.4, 9.9, z); for (let i = 0; i < 8; i++) box(g, 0.5, 0.6, 0.5, ALGAE, -5.6 + i * 0.7, 9.4, d / 2 - 0.6); return g;
+  }
+  const shelter = m => () => { const g = new THREE.Group(); box(g, 4.4, 1.5, 4.4, STONE, 0, -0.3, 0); for (const x of [-1.7, 1.7]) for (const z of [-1.7, 1.7]) box(g, 0.24, 2.4, 0.24, WOOD, x, 1.6, z); box(g, 3.4, 2, 0.25, RED, 0, 1.4, -1.7); roof(g, 4, 5.6, 5.6, 2.8, 1.9, 0.06, m); finial(g, 4.6, 0.3); return g; };
+  // Dey Pukhu: pale wall with little posts, steps down at the temple end, algae on dark water
+  function deyPukhu(ring) {
+    const g = new THREE.Group(), n = ring.length, c = ring.reduce((a, p) => [a[0] + p[0] / n, a[1] + p[1] / n], [0, 0]), at = (p, k) => [(p[0] - c[0]) * k, (p[1] - c[1]) * k];
+    const sheet = (k, y, m, keep) => { const s = new THREE.Shape(ring.map(p => new THREE.Vector2(at(p, k)[0], -at(p, k)[1]))), q = add(g, new THREE.ShapeGeometry(s), m, 0, y, 0); q.rotation.x = -Math.PI / 2; return q; }; sheet(0.99, 0.12, DEEP);
+    ring.forEach((p, i) => { const a = at(p, 1), b = at(ring[(i + 1) % n], 1), L = Math.hypot(b[0] - a[0], b[1] - a[1]), s = new THREE.Group(); s.position.set((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2); s.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0]); g.add(s); box(s, L + 0.4, 4.5, 0.4, BRICK, 0, -1.5, 0); box(s, L + 0.5, 0.16, 0.56, PALE, 0, 0.8, 0); for (let k = 0, m = Math.max(1, Math.round(L / 1.9)); k <= m; k++) box(s, 0.3, 0.7, 0.3, WHITE, (k / m - 0.5) * L, 1.1, 0); });
+    const t = [-18.5 - c[0], -4 - c[1]], far = [...ring].sort((p, q) => Math.hypot(p[0] + 17, p[1] + 4) - Math.hypot(q[0] + 17, q[1] + 4)).slice(0, 2).map(p => at(p, 0.93)), mid = [(far[0][0] + far[1][0]) / 2, (far[0][1] + far[1][1]) / 2], turn = Math.atan2(far[1][1] - far[0][1], far[1][0] - far[0][0]);
+    for (let i = 0; i < 4; i++) { const k = 1 - i * 0.07, o = box(g, 5, 0.62 - i * 0.13, 0.5, STONE, mid[0] * k, 0.3, mid[1] * k); o.rotation.y = -turn; } for (const [u, r] of [[0.55, 2.1], [0.35, 1.7], [0.75, 1.3]]) { const o = add(g, new THREE.CylinderGeometry(r, r, 0.03, 9), ALGAE, far[1][0] * u, 0.15, far[1][1] * u); o.scale.z = 0.8; }
+    g.turnless = true; return [g, c];
+  }
+  function fishPond() { // big fish pond north-west of the village, with small red-roofed huts round it
+    const g = new THREE.Group(); box(g, 52, 8, 44, STONE, 0, -3.7, 0); box(g, 48, 0.1, 40, mat('#6f9183'), 0, 0.3, 0);
+    const hut = (x, z) => { for (const a of [-1.2, 1.2]) for (const b of [-1.2, 1.2]) box(g, 0.16, 2.3, 0.16, WOOD, x + a, 1.3, z + b); const c = add(g, new THREE.ConeGeometry(2.7, 1.4, 4), ORANGE, x, 3.1, z); c.rotation.y = Math.PI / 4; box(g, 2.6, 0.5, 2.6, STONE, x, 0.3, z); };
+    for (let i = 0; i < 4; i++) { hut(-19 + i * 13, -24.5); hut(27.5, -17 + i * 11.5); } for (let i = 0; i < 2; i++) hut(6 + i * 14, 24.5); box(g, 8, 3, 6, WHITE, -20, 1.8, 10); const r = box(g, 9, 0.2, 7, mat('#2a74c0'), -20, 3.5, 10); r.rotation.z = 0.12; return g;
   }
   function shikali() { // two dark roofs, three golden tops, brass ribbon (pataka), guardians at the door
     const g = temple({steps: [[12.5, 9.5, 0.25], [10.5, 7.8, 0.5]], tiers: [{body: [7.6, 5], roof: [10.8, 8.2], y: 3.7, h: 1.9}, {body: [5.2, 2.9], roof: [7.6, 5.2], y: 6.9, h: 1.3}], m: SLATE, top: 0.42, spires: 0});
@@ -115,10 +148,10 @@ const Landmarks = (() => {
   const at = (id, name, ne, note, spot, turn, make, sign, clear = 0) => ({id, name, ne, note, at: spot, turn, make, sign, clear});
   const D = (x, z) => Village.ll(x, z);
   const PLACES = [
-    at('rudrayani', 'Rudrayani Temple', 'श्री रुद्रयाणी मन्दिर', 'Three-roofed temple of the village goddess, in the middle of Khokana.', D(1.4, 0.2), 1.08, rudrayani, 'pagoda', 5),
+    at('rudrayani', 'Rudrayani Temple', 'श्री रुद्रयाणी मन्दिर', 'Three-roofed temple of the village goddess, in the middle of Khokana, facing the pond.', D(-17.5, -4.1), 2.678, rudrayani, 'pagoda', 5),
     at('shikali', 'Shikali Temple', 'शिकाली मन्दिर', 'Two-roofed temple on the open meadow above the Bagmati, home of the Shikali Jatra.', [85.28540, 27.64339], 1.25, shikali, 'pagoda', 7),
     at('deypukhu', 'Dey Pukhu', 'द्य: पुखु', 'Old brick-walled pond beside the temple.', [85.298273, 27.636033], 0, null, 'pond'),
-    at('khadga', 'Khadga Bhawani', 'श्री खड्ग भवानी', 'Small roadside shrine west of the main square.', [85.2978, 27.635955], Math.PI + 0.5, () => shrine(2.6, 2.6), 'pagoda', 2.5),
+    at('khadga', 'Khadga Bhawani', 'श्री खड्ग भवानी', 'Small roadside shrine west of the main square.', [85.29768, 27.63604], Math.PI + 0.5, () => shrine(2.2, 2.5), 'pagoda', 2),
     at('karya', 'Karya Binayak Temple', 'कार्य विनायक मन्दिर', 'Ganesh temple in the wood between Khokana and Bungamati.', [85.302273, 27.631899], 0, () => shrine(4.2, 3.4, SLATE), 'pagoda', 4),
     at('museum', 'Khokana Museum', 'खोकना संग्रहालय', 'Village museum in a row of old homes.', [85.298678, 27.635606], 0, null, 'place'),
     at('vihar', 'Jitapur Gandhakuti Vihar', 'जितापुर गन्धकुटी विहार', 'Buddhist monastery in the old village.', [85.299475, 27.635437], 0, null, 'stupa'),
@@ -131,15 +164,15 @@ const Landmarks = (() => {
     at('buspark', 'Khokana Bus Park', 'खोकना बस पार्क', 'Buses towards Patan start here.', null, 0, null, 'place')
   ];
   const bus = KHOKANA.named.find(n => n[0] === 'Khokana Bus Park'); PLACES.find(p => p.id === 'buspark').at = [KHOKANA.origin[0] + bus[3] / 1e7, KHOKANA.origin[1] + bus[4] / 1e7];
-  const EXTRAS = [ // seen in the photos around the temple; the exact spot of the last one is a guess
-    {at: D(1.4 + 0.88 * 10.5, 0.2 + 0.47 * 10.5), turn: 1.08, make: chaitya}, {at: [85.28556, 27.64318], turn: 0.6, make: arch}
+  const [dey, deyAt] = deyPukhu(Village.water.dey.ring), EXTRAS = [ // positions read from the drone videos and satellite pictures
+    {at: D(-0.5, 2), turn: 2.678, make: chaitya}, {at: D(13, 6.6), turn: 1.08, make: chaitya}, {at: D(...deyAt), turn: 0, make: () => dey, over: Village.water.dey.ring},
+    {at: D(-14.9, -26.1), turn: -0.561, make: courtyard}, {at: D(2.6, -28.2), turn: -0.561, make: pondHouse}, {at: D(9.4, -17.2), turn: 2.678, make: shelter(TERRA)}, {at: D(15, -13), turn: 2.678, make: shelter(mat('#7c7a4c'))},
+    {at: D(-476, -265), turn: -Village.water.fish.turn, make: fishPond, over: Village.water.fish.ring}, {at: [85.28556, 27.64318], turn: 0.6, make: arch}
   ];
-  // Homes known from the photos, by OpenStreetMap number: the row houses on the main street and the red house opposite the temple.
-  const KNOWN = {96136: {trad: true, floors: 1, roof: true}, 46637: {trad: true, floors: 1, roof: true}, 13617: {trad: true, floors: 3}, 13662: {trad: true, floors: 3}, 13915: {trad: true, floors: 3}, 50126: {trad: true, floors: 2, roof: true}, 50127: {trad: true, floors: 2, roof: true}, 50128: {trad: true, floors: 2, roof: true}, 26988: {trad: true, floors: 2, roof: true}, 31446: {trad: true, floors: 3}, 50111: {trad: true, floors: 3}};
   for (const h of Village.homes) {
-    const k = KNOWN[h.ref]; if (k) h.fix = k;
+    if (h.ref === 96136) h.fix = {trad: true, floors: 1, roof: true}; // small house beside Shikali
     for (const p of PLACES) if (p.clear) { const [x, z] = Village.xz(p.at); if (Math.hypot(x - h.c[0], z - h.c[1]) < p.clear || p.clear > 2 && Village.homeAt(x, z) === h) h.gone = true; }
   }
-  const models = () => [...PLACES.filter(p => p.make), ...EXTRAS].map(p => { const inner = p.make(), geo = Models.merge(inner), mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide})), g = new THREE.Group(); mesh.rotation.y = p.turn; g.add(mesh); g.at = p.at; g.spot = Village.xz(p.at); g.ground = Village.ground(...g.spot); return g; });
+  const models = () => [...PLACES.filter(p => p.make), ...EXTRAS].map(p => { const inner = p.make(), geo = Models.merge(inner), mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide})), g = new THREE.Group(); mesh.rotation.y = p.turn; g.add(mesh); g.at = p.at; g.spot = Village.xz(p.at); g.ground = p.over ? Math.max(...p.over.map(q => Village.ground(...q))) : Village.ground(...g.spot); return g; });
   return {PLACES, models};
 })();

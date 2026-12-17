@@ -29,6 +29,7 @@ const Khokana3D = window.Khokana3D = (() => {
     layers: ({type, ...on}) => { for (const n in on) { const box = $(`[data-layer=${CSS.escape(n)}]`); if (box) box.checked = !!on[n]; } applyLayers(); },
     base: m => { const r = $(`[name=base][value=${CSS.escape(m.value)}]`); if (!r) throw new Error('Unknown base map: ' + m.value); r.checked = true; applyLayers(); }, // 'mini' | 'osm'
     quality: m => { Quality.set(m.value); const r = $(`[name=quality][value="${m.value}"]`); r.checked = true; }, // 'auto' | 'high' | 'medium' | 'low' | '2d'
+    season: m => { setSeason(m.value); $(`[name=season][value="${m.value}"]`).checked = true; }, // 'green' | 'planting' | 'harvest'
     markers: m => {
       pins.forEach(p => p.remove());
       pins = m.items.map(({id, at, color = '#a6422f', label}) => {

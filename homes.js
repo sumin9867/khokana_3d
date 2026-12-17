@@ -40,9 +40,10 @@ const homes = (() => {
       if (vKind < 3.5 || vKind > 5.5) reveal(); // never cut a bridge from under them
       float seed = floor(vI.w + .5), L = vI.y, H = vI.z, s = rnd(vec3(seed, 1., 7.));
       vec3 wall = paint(s), col, glow = vec3(0.);
-      float type = floor(vR.w * 255. + .5), trad = vKind < 3.5 ? step(.5, type) * step(type, 1.5) : 0., brick = max(max(step(s, .42), trad), step(3.5, type));
-      if (type > 3.5 && vKind < 3.5) wall = mix(vec3(.60, .32, .24), vec3(.72, .45, .34), s);
+      float type = floor(vR.w * 255. + .5), trad = vKind < 3.5 ? step(.5, type) * step(type, 1.5) : 0., brick = max(max(step(s, .42), trad), step(3.5, type) * step(type, 4.5));
+      if (type > 3.5 && type < 4.5 && vKind < 3.5) wall = mix(vec3(.60, .32, .24), vec3(.72, .45, .34), s);
       vec3 seen = clamp(mix(vec3(dot(vR.rgb, vec3(.33))), vR.rgb, 1.25) * 1.12, 0., .95); // roof colour measured in the drone photo
+      if (type > 4.5 && vKind < 3.5) { wall = vR.rgb; brick = step(vR.b + .12, vR.r) * step(vR.r, .72); }
       if (trad > .5) wall = mix(mix(vec3(.52, .29, .21), vec3(.66, .41, .30), rnd(vec3(seed, 2., 5.))), vec3(.60, .50, .40), .5 * step(.75, rnd(vec3(seed, 6., 5.)))); // old sun-dried or fired brick
       if (vKind > 10.5) col = vec3(.24, .15, .10) * (.8 + .3 * step(.5, fract(vI.x / .5))); // boards and rafters under the eaves
       else if (vKind > 9.5) col = vec3(.09); // cable
@@ -162,6 +163,7 @@ const homes = (() => {
       if (vKind > .5 && vKind < 1.5) vC = s < .3 ? vec3(.68, .52, .44) : vec3(.74, .72, .68);
       else if (vKind > 1.5 && vKind < 2.5) vC = roof.rgb;
       else if (vKind > 9.5) vC = vec3(.2, .13, .1);
+      else if (type > 4.5 && vKind < 3.5) vC = roof.rgb;
       else if (type > 3.5 && vKind < 3.5) vC = mix(vec3(.62, .35, .26), vec3(.72, .46, .35), s);
       else if (type > .5 && type < 1.5 && vKind < 3.5) vC = mix(vec3(.54, .31, .22), vec3(.66, .42, .31), s);
       else if (vKind > 8.5) vC = vec3(.30, .42, .20);

@@ -20,11 +20,16 @@ const Village = (() => {
 
   // ---- Read the data once ----
   const edge = dec(KHOKANA.edge).map(xz);
+  const straight = ring => { // the smallest simple rectangle along the longest side
+    let best = 0, a = 0; ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L > best) { best = L; a = Math.atan2(q[1] - p[1], q[0] - p[0]); } });
+    const c = Math.cos(a), s = Math.sin(a), u = ring.map(p => p[0] * c + p[1] * s), v = ring.map(p => p[1] * c - p[0] * s), U = [Math.min(...u), Math.max(...u)], V = [Math.min(...v), Math.max(...v)];
+    return [[U[0], V[0]], [U[1], V[0]], [U[1], V[1]], [U[0], V[1]]].map(([x, y]) => [x * c - y * s, x * s + y * c]);
+  };
   const homes = KHOKANA.homes.map(([id, lv, kind, old, roof, r, ref]) => {
-    let ring = dec(r).map(xz), a = 0; ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length]; a += p[0] * q[1] - q[0] * p[1]; });
+    const fix = KNOWN[id]; let ring = dec(r).map(xz), a = 0; if (fix?.box) ring = straight(ring); ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length]; a += p[0] * q[1] - q[0] * p[1]; });
     if (a < 0) ring.reverse(); // so that (dz, -dx) always points out of the house
     const c = ring.reduce((s, p) => [s[0] + p[0] / ring.length, s[1] + p[1] / ring.length], [0, 0]);
-    return {id, ref, lv, kind, old, roof, ring, c, area: Math.abs(a) / 2, r: Math.max(...ring.map(p => Math.hypot(p[0] - c[0], p[1] - c[1])))};
+    return {id, ref, fix, gone: fix?.gone, lv, kind, old, roof, ring, c, area: Math.abs(a) / 2, r: Math.max(...ring.map(p => Math.hypot(p[0] - c[0], p[1] - c[1])))};
   });
   const roads = KHOKANA.roads.map(([cls, old, bridge, name, r]) => ({cls, old, bridge, name, line: dec(r).map(xz)}));
   const WIDTH = {secondary: 8, tertiary: 7, unclassified: 5, residential: 4.6, pedestrian: 5, service: 3.4, track: 2.8, path: 1.6, footway: 1.8, steps: 2, cycleway: 2};
@@ -55,10 +60,11 @@ const Village = (() => {
 
   function house(h) {
     const {ring, c, old} = h, n = ring.length, seed = h.id % 65521, R = k => rnd(seed, k), b = block(...c), e = ground(...c), fix = h.fix || {};
-    const tiny = h.area < 22, trad = fix.trad ?? (old ? R(1) < 0.26 && !tiny && h.lv < 5 : R(1) < 0.06);
-    const shed = !trad && (h.kind === 'f' || (tiny && !h.lv && !old) || (!old && h.area < 45 && !h.lv && R(2) < 0.5) || h.area > 420 && !h.lv && h.kind !== 's' && R(2) < 0.5), green = h.kind === 'g';
-    const floors = fix.floors || (h.lv || (shed || green ? 1 : trad ? (R(3) < 0.7 ? 3 : 2) + (h.area > 90 && R(4) < 0.3 ? 1 : 0) : h.kind === 's' ? 3 : old ? (tiny ? 2 : 3) + Math.floor(R(3) * 2.2) : 1 + Math.floor(R(3) * 2.4)));
-    const H = h.H = floors * (trad ? 2.45 : 3) + (shed ? -0.3 + R(5) * 0.6 : trad ? 0.1 : 0), type = trad ? [0, 0, 0, 1] : old && R(13) < 0.78 ? [0, 0, 0, 4] : NONE; // 4: bare brick, as most homes here
+    const tiny = h.area < 22 && !h.fix, trad = h.fix ? !!fix.trad : (old ? R(1) < 0.26 && !tiny && h.lv < 5 : R(1) < 0.06);
+    const shed = !trad && !(h.fix && !fix.tin) && (!!fix.tin && floorsOf(fix) < 2 || h.kind === 'f' || (tiny && !h.lv && !old) || (!old && h.area < 45 && !h.lv && R(2) < 0.5) || h.area > 420 && !h.lv && h.kind !== 's' && R(2) < 0.5), green = h.kind === 'g';
+    const brush = fix.paint && [...fix.paint, 5], floors = fix.floors || (h.lv || (shed || green ? 1 : trad ? (R(3) < 0.7 ? 3 : 2) + (h.area > 90 && R(4) < 0.3 ? 1 : 0) : h.kind === 's' ? 3 : old ? (tiny ? 2 : 3) + Math.floor(R(3) * 2.2) : 1 + Math.floor(R(3) * 2.4)));
+    const H = h.H = floors * (trad ? 2.45 : 3) + (shed ? -0.3 + R(5) * 0.6 : trad ? 0.1 : 0), type = trad ? [0, 0, 0, 1] : brush ? [0, 0, 0, 5] : old && R(13) < 0.78 ? [0, 0, 0, 4] : NONE; // 4: bare brick, as most homes here; 5: own colour
+    if (brush && !trad) type.splice(0, 4, ...brush);
 
     // Which sides touch a neighbour? Those get no windows.
     const sides = ring.map((p, i) => {
@@ -93,13 +99,15 @@ const Village = (() => {
     }
   }
 
+  const floorsOf = f => f.floors || 1;
   function roof(h, b, sides, s, e, H, seed, trad, shed, R) {
+    const fix = h.fix || {};
     const A = sides[s], B = sides[(s + 1) % 4], C = sides[(s + 2) % 4], E = sides[(s + 3) % 4], half = (B.L + E.L) / 4;
     const rise = half * (trad ? 0.56 : shed ? 0.22 : 0.45), over = trad ? 0.85 : 0.4, drop = over * rise / half;
     const midB = [(B.p[0] + B.q[0]) / 2, (B.p[1] + B.q[1]) / 2], midE = [(E.p[0] + E.q[0]) / 2, (E.p[1] + E.q[1]) / 2];
     const side = (w, k) => w.party ? 0.02 : k, go = (p, w1, d1, w2, d2) => [p[0] + w1.o[0] * d1 + w2.o[0] * d2, p[1] + w1.o[1] * d1 + w2.o[1] * d2];
     const r0 = go(midE, E, side(E, 0.35), E, 0), r1 = go(midB, B, side(B, 0.35), B, 0), top = H + rise;
-    const base = shed || (trad && R(9) < 0.12 && !h.fix) ? TIN[trad ? 0 : Math.floor(R(8) * 4)] : CLAY[Math.floor(R(8) * 5)], tone = 0.88 + R(10) * 0.22, col = [...base.map(v => Math.min(255, Math.round(v * tone))), base === CLAY[0] || CLAY.includes(base) ? 3 : 2];
+    const base = fix.tile || fix.tin || (shed || (trad && R(9) < 0.12 && !h.fix) ? TIN[trad ? 0 : Math.floor(R(8) * 4)] : CLAY[Math.floor(R(8) * 5)]), tone = 0.88 + R(10) * 0.22, col = [...base.map(v => Math.min(255, Math.round(v * tone))), fix.tile || CLAY.includes(base) ? 3 : 2];
     for (const [w, x, y, p, q] of [[A, E, B, r0, r1], [C, B, E, r1, r0]]) {
       const a = go(w.p, w, side(w, over), x, side(x, 0.35)), d = go(w.q, w, side(w, over), y, side(y, 0.35)), low = H - (w.party ? 0 : drop), len = Math.hypot(half, rise);
       const nr = [w.o[0] * rise / len, half / len, w.o[1] * rise / len], P = (v, yy) => [v[0], yy, v[1], e];
@@ -198,6 +206,11 @@ const Village = (() => {
   // ---- Land: which patch is what ----
   const land = KHOKANA.land.map(([kind, r]) => { const ring = dec(r).map(xz), xs = ring.map(p => p[0]), zs = ring.map(p => p[1]); return {kind, ring, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)]}; });
   const water = KHOKANA.water.map(([name, inside, r]) => { const ring = dec(r).map(xz), xs = ring.map(p => p[0]), zs = ring.map(p => p[1]); return {kind: 'water', name, inside, ring, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)]}; });
+  { // Two ponds known from the photos: Dey Pukhu has its own model; the fish pond is missing in OpenStreetMap, placed by eye
+    const dey = water.reduce((a, w) => Math.hypot(w.box[0] - 16, w.box[1] + 28) < Math.hypot(a.box[0] - 16, a.box[1] + 28) ? w : a); dey.fancy = true; water.dey = dey;
+    const a = 0.6, p = (u, v) => [-476 + u * Math.cos(a) - v * Math.sin(a), -265 + u * Math.sin(a) + v * Math.cos(a)], ring = [p(-24, -20), p(24, -20), p(24, 20), p(-24, 20)], xs = ring.map(q => q[0]), zs = ring.map(q => q[1]);
+    water.fish = {kind: 'water', name: 'Fish pond', inside: 1, fancy: true, ring, turn: a, box: [Math.min(...xs) - 8, Math.min(...zs) - 8, Math.max(...xs) + 8, Math.max(...zs) + 8]}; water.push(water.fish);
+  }
   const inside = (x, z) => hit(x, z, edge);
   const within = (list, x, z) => list.find(l => x > l.box[0] && x < l.box[2] && z > l.box[1] && z < l.box[3] && hit(x, z, l.ring));
   const woods = land.filter(l => l.kind === 'wood'), notFarm = land.filter(l => l.kind !== 'farm').concat(water), rivers = KHOKANA.rivers.map(([cls, r]) => ({cls, line: dec(r).map(xz)}));
@@ -238,7 +251,7 @@ const Village = (() => {
   function build(extra) { // extra: adds the ponds, taps and other things from landmarks.js
     for (const h of homes) if (!h.gone) house(h);
     for (const [kind, r] of KHOKANA.walls) { const l = dec(r).map(xz); if (l.some(p => inside(...p))) strip(l, kind === 'wall' ? 6 : kind === 'hedge' ? 9 : 7, -0.4, kind === 'wall' ? 1.9 : 1.4, l.length * 37 % 999); }
-    for (const w of water) if (w.inside && w.ring.length < 40) { const l = [...w.ring, w.ring[0]]; for (let k = 1; k < l.length; k++) { const [a, c] = [l[k - 1], l[k]], L = Math.hypot(c[0] - a[0], c[1] - a[1]), n = Math.ceil(L / 4), rot = Math.atan2(c[1] - a[1], c[0] - a[0]); for (let i = 0; i < n; i++) { const f = (i + 0.5) / n, x = a[0] + (c[0] - a[0]) * f, z = a[1] + (c[1] - a[1]) * f; if (roadDist(x, z) < -0.6) continue; const b = block(x, z), g = ground(x, z); box(b, x, -0.6, z, g, L / n + 0.1, 1.35, 0.4, rot, 1); box(b, x, 0.75, z, g, L / n + 0.1, 0.12, 0.55, rot, 11); } } }
+    for (const w of water) if (w.inside && w.ring.length < 40 && !w.fancy) { const l = [...w.ring, w.ring[0]]; for (let k = 1; k < l.length; k++) { const [a, c] = [l[k - 1], l[k]], L = Math.hypot(c[0] - a[0], c[1] - a[1]), n = Math.ceil(L / 4), rot = Math.atan2(c[1] - a[1], c[0] - a[0]); for (let i = 0; i < n; i++) { const f = (i + 0.5) / n, x = a[0] + (c[0] - a[0]) * f, z = a[1] + (c[1] - a[1]) * f; if (roadDist(x, z) < -0.6) continue; const b = block(x, z), g = ground(x, z); box(b, x, -0.6, z, g, L / n + 0.1, 1.35, 0.4, rot, 1); box(b, x, 0.75, z, g, L / n + 0.1, 0.12, 0.55, rot, 11); } } }
     poles(); plant(); extra?.();
     return [...blocks.values()].map(b => ({x: b.x, z: b.z, pos: new Float32Array(b.pos), info: new Uint16Array(b.info), nrm: new Int8Array(b.nrm), col: new Uint8Array(b.col), idx: new Uint32Array(b.idx), boxes: new Float32Array(b.boxes), drums: new Float32Array(b.drums), trees: new Float32Array(b.trees)}));
   }

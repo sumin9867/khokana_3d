@@ -8,7 +8,7 @@ A detailed 3D map of Khokana (Lalitpur Ward 21, Nepal): 4,597 homes, the Rudraya
 ## What is real and what is estimated
 - Real: home outlines and positions, roads, water and terrain.
 - Matched by eye to drone videos and photos: the temple square, Dey Pukhu, and about 30 homes around them (`known.js`).
-- Estimated: height, colour and details of all other homes. Google Street View has no imagery in Khokana (checked at five points, December 2026).
+- Estimated: height, colour and details of all other homes.
 - The fish pond north-west of the village is placed by eye.
 
 To correct a home, add its number to `known.js`. The numbers come from `data.js`, so running `tools/bake.py` with different input data changes them.

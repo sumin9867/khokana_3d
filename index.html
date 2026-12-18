@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Khokana 3D</title>
 <meta name="theme-color" content="#f2e7d3">
+<meta name="description" content="Walk through Khokana, the old Newar village south of Kathmandu, in 3D: its temples, ponds, homes and fields.">
+<meta property="og:title" content="Khokana 3D">
+<meta property="og:description" content="Walk through Khokana, the old Newar village south of Kathmandu, in 3D.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23a6422f'/%3E%3Cpath d='M16 5v3M10 12l6-4 6 4zM8 18l3-5h10l3 5zM6 24l4-5h12l4 5zM11 24v3h10v-3' fill='%23fff6e6' stroke='%23fff6e6' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link href="vendor/maplibre-gl.css" rel="stylesheet">
 <link href="style.css" rel="stylesheet">
 <script src="vendor/maplibre-gl.js"></script>
@@ -22,8 +27,6 @@
   if (!problem && !gl) problem = 'This phone cannot draw the map, because its graphics (WebGL) are switched off or not supported.';
   if (problem) {
     var box = document.createElement('p'); box.className = 'problem'; box.setAttribute('role', 'alert'); box.appendChild(document.createTextNode(problem)); document.body.appendChild(box);
-    var text = JSON.stringify({type: 'error', message: problem}), app = window.Khokana3DHost || window.ReactNativeWebView;
-    if (app) app.postMessage(text);
   }
   // Small things missing in browsers from 2020 to 2022.
   if (!Object.hasOwn) Object.hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
@@ -61,17 +64,15 @@
   <button id="locate" class="pill round" aria-label="Follow my position" aria-pressed="false" title="Follow my position">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/></svg>
   </button>
+  <button id="walk" class="pill round" aria-label="Walk around" aria-pressed="false" title="Walk around: arrow keys or W A S D">
+    <svg viewBox="0 0 24 24"><circle cx="13" cy="4" r="2"/><path d="m9 21 2.5-6 2.5 2.5V22M11.5 15l1-5.5M12.5 9.5 9 11v3M12.5 9.5l2.5 3 3 1"/></svg>
+  </button>
   <div class="pill zoom">
     <button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button>
   </div>
 </div>
 
 <section id="layers" class="panel side" aria-label="Map layers" hidden>
-  <h2>Base map</h2>
-  <div class="seg">
-    <label><input type="radio" name="base" value="mini" checked><span>3D map</span></label>
-    <label><input type="radio" name="base" value="osm"><span>OSM</span></label>
-  </div>
   <h2>Show</h2>
   <label class="check"><input type="checkbox" data-layer="buildings" checked> Buildings</label>
   <label class="check"><input type="checkbox" data-layer="roads" checked> Roads</label>
@@ -96,6 +97,8 @@
 
 <div id="toast" class="dark" role="status" hidden></div>
 
+<div id="pad" hidden aria-hidden="true"><div id="stick"></div></div>
+
 <article id="card" class="panel" hidden>
   <button class="close" aria-label="Close">×</button>
   <h2></h2><p class="ne" lang="ne"></p><p class="note"></p>
@@ -115,6 +118,7 @@
 <div id="credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · Homes: <a href="https://sites.research.google/open-buildings/" target="_blank" rel="noopener">Google Open Buildings</a>/<a href="https://source.coop/vida/google-microsoft-osm-open-buildings" target="_blank" rel="noopener">VIDA</a> · Letters: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · Terrain: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Mapzen/AWS</a> · Weather: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a></div>
 
 <script src="data.js"></script>
+<script src="ground.js"></script>
 <script src="known.js"></script>
 <script src="village.js"></script>
 <script src="models.js"></script>
@@ -123,6 +127,6 @@
 <script src="homes.js"></script>
 <script src="app.js"></script>
 <script src="track.js"></script>
-<script src="embed.js"></script>
+<script src="walk.js"></script>
 </body>
 </html>

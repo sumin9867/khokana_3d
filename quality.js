@@ -25,7 +25,6 @@ const Quality = (() => {
   function apply() {
     map.setPixelRatio(ratio()); map.setMaxPitch(LEVELS[name].pitch);
     homes.reset(); applyLayers();
-    host.emit({type: 'quality', value: name});
   }
   const ratio = () => Math.min(window.devicePixelRatio || 1, LEVELS[name].ratio);
 

@@ -63,13 +63,16 @@ kbd{background:#e9dcc4;border-radius:5px;padding:0 7px;font:inherit;font-size:12
 #credit{right:var(--gap);bottom:var(--gap);font-size:10.500px;font-weight:400;background:var(--paper);border-radius:10px;padding:3px 9px;max-width:270px;text-align:right}
 #credit a{color:inherit}
 
-#locate[aria-pressed=true]{background:var(--accent);color:#fff8ec}
+#locate[aria-pressed=true],#walk[aria-pressed=true]{background:var(--accent);color:#fff8ec}
+#pad{left:50%;bottom:24px;width:124px;height:124px;margin-left:-62px;border-radius:50%;background:#fbf4e6b8;box-shadow:var(--shadow);touch-action:none;user-select:none;-webkit-user-select:none}
+#stick{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:var(--accent);box-shadow:var(--shadow);pointer-events:none}
 @media (max-width:720px){
   #search{left:64px;right:12px;width:auto;transform:none}
   #tools{top:64px}#nav{top:116px}.side{top:116px}
   #toast{top:116px;max-width:calc(100vw - 130px)}kbd{display:none}
   #card{width:min(290px,calc(100vw - 24px))}
   #credit{max-width:200px}
+  #pad{bottom:74px}
 }
 
 /* Inside another app with controls off: only the map and the required credits stay. */

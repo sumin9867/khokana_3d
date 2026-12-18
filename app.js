@@ -1,4 +1,4 @@
-// Khokana in 3D. All map data is local (data.js); only hill heights, letters and the plain OSM map come from the web.
+// Khokana in 3D. All map data is local (data.js); only hill heights, letters and the weather come from the web.
 const $ = s => document.querySelector(s);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const mix = (a, b, t) => a + (b - a) * t;
@@ -23,7 +23,6 @@ const style = {
   version: 8, glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf', transition: {duration: 0},
   sources: {
     dem: {type: 'raster-dem', tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 13},
-    osm: {type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: 19},
     land: geo(Village.land.map(l => feature('Polygon', ringOf([...l.ring, l.ring[0]]), {kind: l.kind}))),
     fields: geo(Village.fields()), terraces: geo(Village.terraces()),
     water: geo(Village.water.map(w => feature('Polygon', ringOf([...w.ring, w.ring[0]])))),
@@ -47,7 +46,6 @@ const style = {
     src('brick', 'line', 'roads', {filter: ['all', ['==', ['get', 'old'], 1], ['!', is('cls', 'track', 'service', 'path')]], minzoom: 15.5, paint: {'line-width': metres(['get', 'w']), 'line-pattern': 'brick'}}),
     src('near', 'fill', 'near'), src('building', 'fill', 'homes'), src('outside', 'fill', 'outside'),
     src('edge', 'line', 'edge', {layout: round, paint: {'line-color': '#c4402f', 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1.5, 17, 3.5], 'line-dasharray': [2, 1.6]}}),
-    {id: 'osm', type: 'raster', source: 'osm', layout: {visibility: 'none'}},
     src('road-name', 'symbol', 'roads', {minzoom: 16, filter: ['!=', ['get', 'name'], ''], layout: {...text(11), 'symbol-placement': 'line'}}),
     src('other-name', 'symbol', 'other', {minzoom: 16.6, layout: text(11, {'text-optional': true})}),
     src('place-icon', 'symbol', 'places', {minzoom: 13, layout: {'icon-image': ['get', 'icon'], 'icon-size': 0.85, 'icon-anchor': 'bottom', 'icon-offset': [0, -6], 'symbol-sort-key': ['get', 'big'], ...text(12.5, {'text-anchor': 'top', 'text-offset': [0, -0.2]}), 'text-optional': true}})
@@ -96,7 +94,6 @@ function applyTime() {
   set('land', 'fill-color', ['match', ['get', 'kind'], 'farm', c.farm, 'grass', c.grass, 'wood', c.wood, 'town', c.town, 'sand', c.sand, c.ground]);
   set('fields', 'fill-color', ['match', ['get', 'c'], 0, c.f1, 1, c.f2, 2, c.f3, 3, c.f4, 4, c.f1, 5, c.f2, c.f0]);
   set('building', 'fill-color', ['case', ['==', ['get', 'old'], 1], c.home, c.home2]);
-  set('osm', 'raster-brightness-max', mix(0.45, 1, Math.max(day, gold)));
   for (const id of ['road-name', 'other-name', 'place-icon']) { set(id, 'text-color', c.ink); set(id, 'text-halo-color', c.halo); set(id, 'text-halo-width', 1.4); }
   map.setSky({'sky-color': c.sky, 'horizon-color': c.horizon, 'fog-color': c.horizon, 'sky-horizon-blend': 0.7, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.75, 'atmosphere-blend': 0});
   const arc = clamp((h - sunrise) / (sunset - sunrise), 0, 1); // sun moves east to west
@@ -156,7 +153,7 @@ const DRAW = {
   place: 'M8 25V13l8-6 8 6v12zM14 25v-6h4v6'
 };
 function signImage(name) {
-  const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = name === 'brick' ? 128 : 64; x.scale(2, 2);
+  const c = document.createElement('canvas'), x = c.getContext('2d', {willReadFrequently: true}); c.width = c.height = name === 'brick' ? 128 : 64; x.scale(2, 2);
   if (name === 'brick') { // stone slabs in staggered rows with dark joints, a kerb of long stones at each edge (as in Street View, 2024)
     const n = 128; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#8c7f72'; x.fillRect(0, 0, n, n);
     const tone = ['#b3a597', '#a99b8e', '#bcae9f', '#a1958a', '#b6a291', '#ae9d90', '#c0b3a3'], r = k => (Math.sin(k * 127.1) * 43758.5) % 1;
@@ -172,12 +169,21 @@ function signImage(name) {
 }
 
 let ready = false, me = null; // me: the person being tracked, see track.js
-const map = new maplibregl.Map({container: 'map', style, ...START, hash: true, maxPitch: Quality.level.pitch, pixelRatio: Quality.ratio, fadeDuration: Quality.level.lite ? 0 : 300, minZoom: 13, maxZoom: 22.5,
+// A phone can take the graphics away (low memory, another app). The 3D layers cannot be rebuilt in place, so the page
+// starts again at the same view. The view is kept in the tab's session storage, never in the address.
+const SAVED = (() => { try { const v = JSON.parse(sessionStorage.getItem('khokana3d-view')); sessionStorage.removeItem('khokana3d-view'); return v?.center?.length === 2 ? v : null; } catch { return null; } })();
+const map = new maplibregl.Map({container: 'map', style, ...START, ...SAVED, hash: false, maxPitch: Quality.level.pitch, pixelRatio: Quality.ratio, fadeDuration: Quality.level.lite ? 0 : 300, minZoom: 13, maxZoom: 22.5,
   maxBounds: [[85.262, 27.612], [85.326, 27.675]], attributionControl: false});
 Quality.watch(map);
 // MapLibre 4.7 keeps the ground height frozen after every flyTo/easeTo, which would leave the camera
 // underground when hills are toggled and off-centre when walking. Release it when a movement ends.
 map.on('moveend', () => { map._elevationFreeze = false; });
+map.on('webglcontextlost', () => toast('Graphics paused by the device, starting again…', 10000));
+map.on('webglcontextrestored', () => {
+  try { sessionStorage.setItem('khokana3d-view', JSON.stringify({center: map.getCenter().toArray(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing()})); } catch {}
+  location.reload();
+});
+if (new URLSearchParams(location.search).get('controls') === '0') document.body.classList.add('bare'); // map only, for a picture frame on another site
 map.on('styleimagemissing', e => { const img = signImage(e.id); if (img && !map.hasImage(e.id)) map.addImage(e.id, img, {pixelRatio: 2}); });
 map.on('load', () => {
   ready = true;
@@ -239,10 +245,8 @@ const GROUPS = {buildings: ['building', 'near'], roads: ['casing', 'road', 'path
 const isOn = n => $(`[data-layer=${n}]`).checked;
 function applyLayers() {
   if (!ready) return;
-  const base = $('[name=base]:checked').value, osm = base === 'osm', picture = base !== 'mini';
   const show = (id, on) => map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
-  show('osm', osm);
-  for (const g in GROUPS) for (const id of GROUPS[g]) show(id, isOn(g) && !(picture && (g === 'roads' || g === 'buildings')) && !(osm && id === 'road-name'));
+  for (const g in GROUPS) for (const id of GROUPS[g]) show(id, isOn(g));
   models.showLandmarks = isOn('landmarks');
   homes.visible = isOn('buildings');
   const hills = isOn('terrain') && Quality.level.hills; $('[data-layer=terrain]').disabled = !Quality.level.hills;
@@ -266,7 +270,6 @@ const takePhoto = () => new Promise(done => {
 });
 $('#btn-photo').onclick = async () => {
   const c = await takePhoto();
-  if (host.photo(c)) return; // an app around the map takes the picture instead
   c.toBlob(b => {
     if (!b) return toast('The picture could not be saved');
     const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'khokana-3d.png'; a.click();

@@ -8,6 +8,18 @@ const Village = (() => {
   const ll = (x, z) => new maplibregl.MercatorCoordinate(M0.x + x * K, M0.y + z * K, 0).toLngLat().toArray();
   const rnd = (n, k = 0) => { const s = Math.sin(n * 12.9898 + k * 78.233) * 43758.5453; return s - Math.floor(s); };
   const hit = (x, z, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < (r[j][0] - r[i][0]) * (z - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
+  // The same answer as hit(), faster for big outlines tested many times: a grid of S-metre cells knows which
+  // cells lie wholly inside or outside; only cells an edge passes through ask hit(). Built on first use.
+  const fastHit = (r, S) => {
+    let test = (x, z) => {
+      const xs = r.map(p => p[0]), zs = r.map(p => p[1]), x0 = Math.min(...xs) - S, z0 = Math.min(...zs) - S, w = Math.ceil((Math.max(...xs) - x0) / S) + 2, h = Math.ceil((Math.max(...zs) - z0) / S) + 2, g = new Uint8Array(w * h);
+      r.forEach((p, k) => { const q = r[(k + 1) % r.length]; for (let j = Math.floor((Math.min(p[1], q[1]) - z0) / S); j <= Math.floor((Math.max(p[1], q[1]) - z0) / S); j++) for (let i = Math.floor((Math.min(p[0], q[0]) - x0) / S); i <= Math.floor((Math.max(p[0], q[0]) - x0) / S); i++) g[j * w + i] = 2; });
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (!g[j * w + i]) g[j * w + i] = hit(x0 + (i + 0.5) * S, z0 + (j + 0.5) * S, r) ? 1 : 3;
+      test = (x, z) => { const i = Math.floor((x - x0) / S), j = Math.floor((z - z0) / S); if (i < 0 || j < 0 || i >= w || j >= h) return false; const v = g[j * w + i]; return v === 2 ? hit(x, z, r) : v === 1; };
+      return test(x, z);
+    };
+    return (x, z) => test(x, z);
+  };
   const toSeg = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); };
 
   // Ground height above sea level, from the same pixels the map's hills are made of.
@@ -68,8 +80,10 @@ const Village = (() => {
   const roadDist = (x, z) => { let d = 99; for (const r of roadGrid.get(key(x, z)) || []) for (let i = 1; i < r.line.length; i++) d = Math.min(d, toSeg(x, z, r.line[i - 1], r.line[i]) - widthOf(r) / 2); return d; };
 
   // ---- Geometry, collected in blocks of 110 m so that only what is near and on screen is drawn ----
-  // Wall kinds: 0 wall, 1 flat roof, 2 sloped roof, 3 wall without windows, 5 plain, 6 compound wall, 7 railing, 9 hedge, 10 cable.
-  // Prop kinds: 0 stair room, 1 brick, 2 black tank, 3 steel, 4/5 balcony, 6 solar panel, 8 dark timber, 9 straw, 10 chillies, 11 stone, 12 maize, 13 red cloth, 14 plastic sheet, 15 blue tank, 16 rusty steel
+  // Wall kinds: 0 wall, 1 flat roof, 2 sloped roof, 3 wall without windows, 4 bridge, 5 plain, 6 compound wall, 7 railing, 8 wire, 9 hedge, 10 cable, 11 timber underside.
+  // Paint (col.w): 0 by seed, 1 old brick, 2 tin, 3 clay tile, 4 bare brick, 5 own colour col.rgb, 6 by seed towards the street only
+  // Prop kinds: 0 concrete, 1 brick, 2 black tank, 3 steel, 4/5 balcony, 6 solar panel, 7 plant, 8 dark timber, 9 straw, 10 chillies, 11 stone, 12 maize, 13 red cloth,
+  // 14 plastic sheet, 15 blue tank, 16 rusty steel, 17-21 washing: blue, yellow, white, green, pink
   const BLOCK = 110, blocks = new Map();
   const block = (x, z) => { const k = Math.floor(x / BLOCK) * 1000 + Math.floor(z / BLOCK); if (!blocks.has(k)) blocks.set(k, {x: (Math.floor(x / BLOCK) + 0.5) * BLOCK, z: (Math.floor(z / BLOCK) + 0.5) * BLOCK, pos: [], info: [], nrm: [], col: [], idx: [], boxes: [], drums: [], trees: []}); return blocks.get(k); };
   const NONE = [0, 0, 0, 0];
@@ -81,45 +95,78 @@ const Village = (() => {
   const box = (b, x, y, z, g, w, h, d, rot, kind) => b.boxes.push(x, y, z, g, w, h, d, rot, kind);
   const CLAY = [[122, 78, 62], [134, 88, 68], [112, 74, 62], [140, 98, 78], [104, 80, 70]], TIN = [[168, 174, 178], [38, 96, 178], [188, 72, 56], [150, 158, 162]];
 
+  function side(p, q) {
+    const L = Math.hypot(q[0] - p[0], q[1] - p[1]), u = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], o = [u[1], -u[0]];
+    return {p, q, L, u, o, at: (s, out) => [p[0] + u[0] * s + o[0] * out, p[1] + u[1] * s + o[1] * out], rot: Math.atan2(u[1], u[0])};
+  }
+  const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  function lid(b, ring, y, e, seed, col) { // flat roof over a ring
+    const tri = THREE.ShapeUtils.triangulateShape(ring.map(p => new THREE.Vector2(...p)), []).flat(), at = b.pos.length / 4;
+    for (const p of ring) { b.pos.push(p[0], y, p[1], e); b.info.push(0, 0, 0, seed); b.nrm.push(0, 127, 0, 1); b.col.push(...col); }
+    for (const t of tri) b.idx.push(at + t);
+  }
+
   function house(h) {
     const {ring, c, old} = h, n = ring.length, seed = h.id % 65521, R = k => rnd(seed, k), b = block(...c), e = ground(...c), fix = h.fix || {};
     const tiny = h.area < 22 && !h.fix, trad = h.fix ? !!fix.trad : (old ? R(1) < 0.26 && !tiny && h.lv < 5 : R(1) < 0.06);
     const shed = !trad && !(h.fix && !fix.tin) && (!!fix.tin && floorsOf(fix) < 2 || h.kind === 'f' || (tiny && !h.lv && !old) || (!old && h.area < 45 && !h.lv && R(2) < 0.5) || h.area > 420 && !h.lv && h.kind !== 's' && R(2) < 0.5), green = h.kind === 'g';
     const brush = fix.paint && [...fix.paint, 5], floors = fix.floors || (h.lv || (shed || green ? 1 : trad ? (R(3) < 0.7 ? 3 : 2) + (h.area > 90 && R(4) < 0.3 ? 1 : 0) : h.kind === 's' ? 3 : old ? (tiny ? 2 : 3) + Math.floor(R(3) * 2.2) : 1 + Math.floor(R(3) * 2.4)));
-    const H = h.H = floors * (trad ? 2.45 : 3) + (shed ? -0.3 + R(5) * 0.6 : trad ? 0.1 : 0), type = trad ? [0, 0, 0, 1] : brush ? [0, 0, 0, 5] : old && R(13) < 0.78 ? [0, 0, 0, 4] : NONE; // 4: bare brick, as most homes here; 5: own colour
+    const fh = trad ? 2.45 : h.fix || shed || green ? 3 : 2.8 + R(60) * 0.4; // storey height differs from house to house
+    const H = h.H = floors * fh + (shed ? -0.3 + R(5) * 0.6 : trad ? 0.1 : 0), type = trad ? [0, 0, 0, 1] : brush ? [0, 0, 0, 5] : old && R(13) < 0.78 ? [0, 0, 0, 4] : NONE; // 4: bare brick, as most homes here; 5: own colour
     if (brush && !trad) type.splice(0, 4, ...brush);
+    const back = type === NONE && !h.fix && R(62) < 0.7 ? [0, 0, 0, 6] : type; // 6: painted only towards the street; the shader makes the rest bare brick or grey cement
 
     // Which sides touch a neighbour? Those get no windows.
     const sides = ring.map((p, i) => {
-      const q = ring[(i + 1) % n], L = Math.hypot(q[0] - p[0], q[1] - p[1]), u = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], o = [u[1], -u[0]];
-      const at = (s, out) => [p[0] + u[0] * s + o[0] * out, p[1] + u[1] * s + o[1] * out], party = [0.25, 0.5, 0.75].filter(f => homeAt(...at(L * f, old ? 1.1 : 0.7), h)).length > 1;
-      return {p, q, L, u, o, at, party, rot: Math.atan2(u[1], u[0]), road: party ? 99 : roadDist(...at(L / 2, 1))};
+      const s = side(p, ring[(i + 1) % n]), party = [0.25, 0.5, 0.75].filter(f => homeAt(...s.at(s.L * f, old ? 1.1 : 0.7), h)).length > 1;
+      return Object.assign(s, {party, road: party ? 99 : roadDist(...s.at(s.L / 2, 1))});
     });
+    const near = Math.min(...sides.map(s => s.road)), shown = s => !s.party && (s.road < 7 || s.road < near + 1.5);
     const quad = n === 4 && sides.every((s, i) => Math.abs(s.u[0] * sides[(i + 1) % 4].u[0] + s.u[1] * sides[(i + 1) % 4].u[1]) < 0.42);
     const sloped = quad && !green && (fix.roof ?? (h.roof === 'g' || (h.roof !== 'f' && (trad || shed || (!old && R(6) < 0.1)))));
     const rim = sloped || shed || green ? 0 : 0.85;
+    if (green) return tunnel(h, b, sides, e, R);
 
+    // A top room on part of the roof, with an open terrace towards the street: very common in the scan
+    const step = quad && !sloped && !shed && !h.fix && !trad && floors >= 3 && h.area > 50 && R(61) < 0.42;
+    const k = step ? sides.reduce((a, s, i) => s.road > sides[a].road ? i : a, 0) : 0, t = 0.42 + 0.3 * R(64), H1 = H - fh;
+    const S = i => sides[(k + i) % 4];
+    const wall = (s, u0, u1, lo, hi, Hi, kind, paint, top = rim) => { // wall from u0 to u1 along side s; Hi: the height its storeys are counted to
+      const P = (u, y, out = 0) => { const [x, z] = s.at(u, out); return [x, y, z, e]; }, N = [s.o[0], 0, s.o[1]];
+      face(b, [P(u0, lo), P(u1, lo), P(u1, hi + top), P(u0, hi + top)], N, kind, [u0, u1, u1, u0], s.L, Hi, seed, paint);
+      if (!top) return;
+      const a = u0 + (u0 ? 0 : 0.15), z = u1 - (u1 < s.L - 0.01 ? 0 : 0.15); // parapet, inside face
+      face(b, [P(a, hi, -0.16), P(z, hi, -0.16), P(z, hi + top, -0.16), P(a, hi + top, -0.16)], [-N[0], 0, -N[2]], 5, [a, z, z, a], s.L, top, seed);
+    };
     sides.forEach((s, i) => {
-      const N = [s.o[0], 0, s.o[1]], P = (a, y) => [a[0], y, a[1], e];
-      if (green) return;
-      const kind = s.party || shed && s.L < 2 || s.L < 1.4 ? 3 : 0;
-      face(b, [P(s.p, -2.5), P(s.q, -2.5), P(s.q, H + rim), P(s.p, H + rim)], N, kind, [0, s.L, s.L, 0], s.L, H, seed, type);
-      if (rim) { const ins = k => [s.at(k ? s.L - 0.15 : 0.15, -0.16)].map(a => P(a, H))[0], up = k => { const a = ins(k).slice(); a[1] = H + rim; return a; }; face(b, [ins(0), ins(1), up(1), up(0)], [-N[0], 0, -N[2]], 5, [0, s.L, s.L, 0], s.L, rim, seed); }
-      if (!kind && s.L > 1.6) (trad ? oldFront : newFront)(h, b, s, e, H, floors, seed, R, i);
+      const kind = s.party || shed && s.L < 2 || s.L < 1.4 ? 3 : 0, paint = shown(s) ? type : back;
+      if (!step) wall(s, 0, s.L, -2.5, H, H, kind, paint);
+      else {
+        const j = (i - k + 4) % 4, cut = j === 1 ? t * s.L : j === 3 ? (1 - t) * s.L : 0;
+        if (j === 0) wall(s, 0, s.L, -2.5, H, H, kind, paint);
+        else if (j === 2) wall(s, 0, s.L, -2.5, H1, H1, kind, paint);
+        else if (j === 1) { wall(s, 0, cut, -2.5, H, H, kind, paint); wall(s, cut, s.L, -2.5, H1, H1, kind, paint); }
+        else { wall(s, 0, cut, -2.5, H1, H1, kind, paint); wall(s, cut, s.L, -2.5, H, H, kind, paint); }
+      }
+      if (!kind && s.L > 1.6) trad ? oldFront(h, b, s, e, H, floors, seed, R, i) : newFront(h, b, s, e, step && (i - k + 4) % 4 ? H1 : H, step && (i - k + 4) % 4 ? floors - 1 : floors, fh, seed, R, i);
     });
 
-    if (green) return tunnel(h, b, sides, e, R);
     if (sloped) { // ridge runs along the street: across the shared walls where there are any, else along the length
       let s = sides[0].L + sides[2].L >= sides[1].L + sides[3].L ? 0 : 1;
       const shared = k => (sides[k].party ? 1 : 0) + (sides[k + 2].party ? 1 : 0);
       if (trad && shared(0) !== shared(1) && Math.min(sides[0].L, sides[1].L) > 3.5) s = shared(0) < shared(1) ? 0 : 1;
-      roof(h, b, sides, s, e, H, seed, trad, shed, R);
-    } else {
-      const flat = ring.flat(), tri = THREE.ShapeUtils.triangulateShape(ring.map(p => new THREE.Vector2(...p)), []).flat(), at = b.pos.length / 4, col = shed ? [...TIN[Math.floor(R(8) * 4)], 2] : NONE;
-      for (const p of ring) { b.pos.push(p[0], H + 0.02, p[1], e); b.info.push(0, 0, 0, seed); b.nrm.push(0, 127, 0, 1); b.col.push(...col); }
-      for (const t of tri) b.idx.push(at + t);
-      if (!shed) terrace(h, b, sides, e, H, floors, R);
+      return roof(h, b, sides, s, e, H, seed, trad, shed, R);
     }
+    const col = shed ? [...TIN[Math.floor(R(8) * 4)], 2] : NONE;
+    if (!step) { lid(b, ring, H + 0.02, e, seed, col); if (!shed) terrace(h, b, sides, ring, h.area, e, H, R, true); return; }
+    const A = ring[k], B = ring[(k + 1) % 4], C = ring[(k + 2) % 4], D = ring[(k + 3) % 4], mB = lerp(B, C, t), mA = lerp(A, D, t);
+    const inner = side(mB, mA); wall(inner, 0, inner.L, H1, H, H, 0, back); // the room's wall onto the terrace, with its door and windows
+    { const [x, z] = inner.at(inner.L * (0.25 + 0.5 * R(66)), 0.45); box(b, x, H1 + fh - 0.45, z, e, Math.min(2.4, inner.L * 0.5), 0.08, 0.9, inner.rot, 0); } // sunshade over the door
+    const up = [A, B, mB, mA], low = [mA, mB, C, D], area = r => Math.abs(r.reduce((s, p, i) => s + p[0] * r[(i + 1) % 4][1] - r[(i + 1) % 4][0] * p[1], 0)) / 2;
+    lid(b, up, H + 0.02, e, seed, NONE); lid(b, low, H1 + 0.02, e, seed, NONE);
+    const ring2 = r => r.map((p, i) => Object.assign(side(p, r[(i + 1) % 4]), {party: false, road: 99}));
+    terrace(h, b, ring2(up), up, area(up), e, H, R, true);
+    terrace(h, b, ring2(low), low, area(low), e, H1, k => R(k + 100), false);
   }
 
   const floorsOf = f => f.floors || 1;
@@ -178,27 +225,52 @@ const Village = (() => {
     }
   }
 
-  function newFront(h, b, s, e, H, floors, seed, R, side) {
+  // Balconies, sunshades and washing. fh: storey height
+  function newFront(h, b, s, e, H, floors, fh, seed, R, side) {
     if (h.kind === 'f' || H < 3.2 || s.L < 4) return;
     const rot = s.rot, kind = R(30) < 0.5 ? 4 : 5;
-    if (R(31 + side) < (s.road < 12 ? 0.75 : 0.25)) for (let f = 1; f < floors; f++) { const w = s.L * (0.45 + 0.5 * R(32)), out = homeAt(...s.at(s.L / 2, 1.5), h) ? 0 : 1, [x, z] = s.at(s.L / 2, 0.5 * out); if (out) box(b, x, f * 3 - 0.1, z, e, w, 1.05, 1, rot, kind); }
+    if (R(31 + side) < (s.road < 12 ? 0.75 : 0.25)) for (let f = 1; f < floors; f++) {
+      const w = s.L * (0.45 + 0.5 * R(32)), out = homeAt(...s.at(s.L / 2, 1.5), h) ? 0 : 1, [x, z] = s.at(s.L / 2, 0.5 * out), y = f * fh - 0.1;
+      if (!out) continue;
+      box(b, x, y, z, e, w, 1.05, 1, rot, kind);
+      if (!h.fix && rnd(seed + f, side + 70) < 0.45) for (let i = 0, m = 1 + Math.floor(rnd(seed + f, side + 71) * 3); i < m; i++) { // washing over the railing
+        const [cx, cz] = s.at(s.L / 2 + (i - (m - 1) / 2) * 0.75 + rnd(seed + i, f + 72) * 0.2, 1.03);
+        box(b, cx, y + 0.15 + rnd(seed + i, f + 74) * 0.2, cz, e, 0.5 + rnd(seed + i, f + 73) * 0.25, 0.75, 0.03, rot, 17 + Math.floor(rnd(seed + i, f + side) * 5));
+      }
+    }
     const n = Math.floor((s.L - 0.5) / 2.5), cw = (s.L - 0.5) / Math.max(1, n);
-    for (let f = 0; f < floors; f++) for (let c = 0; c < n; c++) if (f || n > 1) { const [x, z] = s.at(0.25 + (c + 0.5) * cw, 0.2); box(b, x, f * 3 + 2.48, z, e, Math.min(1.6, cw * 0.8), 0.08, 0.42, rot, 0); } // concrete sunshade
+    for (let f = 0; f < floors; f++) for (let c = 0; c < n; c++) if (f || n > 1) { const [x, z] = s.at(0.25 + (c + 0.5) * cw, 0.2); box(b, x, f * fh + Math.min(2.48, fh - 0.4), z, e, Math.min(1.6, cw * 0.8), 0.08, 0.42, rot, 0); } // concrete sunshade
   }
 
-  // What stands on the flat roofs: stair room, water tanks, solar heater, and steel rods waiting for the next floor.
-  function terrace(h, b, sides, e, H, floors, R) {
-    if (h.area < 28) return;
+  // What stands on the flat roofs: stair room, water tanks, solar heater, columns waiting for the next floor, rice, washing.
+  // top: the highest roof; the lower terrace in front of a top room gets only what people spread out there.
+  function terrace(h, b, sides, ring, area, e, H, R, top) {
+    if (area < 20) return;
     const fix = h.fix || {};
-    const s = sides.reduce((a, c) => c.L > a.L ? c : a), deep = h.area / s.L, put = (u, v, y, w, hh, d, kind) => { const [x, z] = s.at(s.L * u, -deep * v); if (hit(x, z, h.ring)) box(b, x, H + y, z, e, w, hh, d, s.rot, kind); return [x, z]; };
-    const room = R(40) < 0.7; if (room) { put(0.22, 0.3, 0, 2.9, 2.5, Math.min(3.4, deep * 0.5), R(41) < 0.4 ? 1 : 0); put(0.22, 0.3, 2.5, 3.4, 0.14, Math.min(3.9, deep * 0.6), 0); }
-    if (R(42) < 0.3) { const [x, z] = s.at(s.L * 0.22, -deep * 0.3), y = H + (room ? 2.64 : 0.1); for (let i = 0; i < (R(43) < 0.4 ? 2 : 1); i++) b.drums.push(x + i * 1.3 - 0.5, y, z, e, 1.15, 1.35, 1.15, 0, R(44) < 0.75 ? 2 : 15); }
-    if (R(45) < 0.12) { put(0.7, 0.5, 0.35, 1.9, 0.08, 1.3, 6); const [x, z] = s.at(s.L * 0.7, -deep * 0.5); b.drums.push(x, H, z, e, 0.12, 0.4, 0.12, 0, 3); }
-    if (R(46) < 0.4) for (const c of sides) { const [x, z] = c.at(0.3, -0.3); for (const k of [-0.1, 0.1]) box(b, x + k, H + 0.8, z + k, e, 0.035, 0.9, 0.035, 0, 16); }
+    const s = sides.reduce((a, c) => c.L > a.L ? c : a), deep = area / s.L, put = (u, v, y, w, hh, d, kind) => { const [x, z] = s.at(s.L * u, -deep * v); if (hit(x, z, ring)) box(b, x, H + y, z, e, w, hh, d, s.rot, kind); return [x, z]; };
+    if (top && area >= 28) {
+      const room = R(40) < 0.7; if (room) { put(0.22, 0.3, 0, 2.9, 2.5, Math.min(3.4, deep * 0.5), R(41) < 0.4 ? 1 : 0); put(0.22, 0.3, 2.5, 3.4, 0.14, Math.min(3.9, deep * 0.6), 0); }
+      if (R(42) < 0.3) { const [x, z] = s.at(s.L * 0.22, -deep * 0.3), y = H + (room ? 2.64 : 0.1); for (let i = 0; i < (R(43) < 0.4 ? 2 : 1); i++) b.drums.push(x + i * 1.3 - 0.5, y, z, e, 1.15, 1.35, 1.15, 0, R(44) < 0.75 ? 2 : 15); }
+      if (R(45) < 0.12) { put(0.7, 0.5, 0.35, 1.9, 0.08, 1.3, 6); const [x, z] = s.at(s.L * 0.7, -deep * 0.5); b.drums.push(x, H, z, e, 0.12, 0.4, 0.12, 0, 3); }
+      if (R(46) < 0.4) { // columns for the next floor: concrete stubs or bare rods at the corners, and along long sides
+        const stub = R(65) < 0.55, sh = 0.3 + R(67) * 1.1;
+        for (const c of sides) for (let u = 0.3, m = c.L > 6.5 ? 2 : 1, i = 0; i < m; i++, u = c.L / 2) {
+          const [x, z] = c.at(u, -0.3);
+          if (stub) box(b, x, H, z, e, 0.3, sh, 0.3, c.rot, 0);
+          for (const k of [-0.1, 0.1]) box(b, x + k, H + (stub ? sh : 0.8), z + k, e, 0.035, 0.9, 0.035, 0, 16);
+        }
+      }
+    }
     if (fix.grain ?? R(48) < 0.68) { const w = s.L * (0.45 + 0.25 * R(52)), d = deep * (0.4 + 0.25 * R(53)), two = R(54) < 0.35; for (let k = 0; k < (two ? 2 : 1); k++) put(two ? 0.38 + k * 0.32 : 0.6, 0.58, 0.03, two ? w * 0.45 : w, 0.04, d, R(49) < 0.97 ? 9 : 10); } // rice spread out to dry: most roofs in the 3D scan
     if (fix.blue ?? R(55) < 0.3) put(0.25 + 0.5 * R(56), 0.2 + 0.6 * R(57), 0.05, Math.min(3.2, s.L * 0.35), 0.03, Math.min(2.6, deep * 0.3), 15); // blue plastic sheet laid flat
-    if (R(50) < 0.1) put(0.68, 0.7, 1.9, Math.min(4, s.L * 0.45), 0.07, Math.min(3, deep * 0.4), R(51) < 0.5 ? 15 : 3); // blue or tin sheet
+    if (top && R(50) < 0.1) put(0.68, 0.7, 1.9, Math.min(4, s.L * 0.45), 0.07, Math.min(3, deep * 0.4), R(51) < 0.5 ? 15 : 3); // blue or tin sheet
     if (R(47) < 0.3) for (let i = 0; i < 4; i++) put(0.5 + i * 0.1, 0.12, 0, 0.45, 0.5, 0.45, i % 2 ? 1 : 7); // flower pots
+    if (!h.fix && R(58) < (top ? 0.3 : 0.6) && s.L > 4) { // washing line between two poles
+      const v = 0.75 + 0.15 * R(59), len = Math.min(5, s.L * 0.6), u0 = 0.5 - len / s.L / 2, m = Math.floor(len / 0.8);
+      for (const u of [u0, 1 - u0]) put(u, v, 0, 0.05, 1.8, 0.05, 3);
+      { const [x, z] = s.at(s.L * 0.5, -deep * v); if (hit(x, z, ring)) box(b, x, H + 1.78, z, e, len, 0.02, 0.02, s.rot, 3); }
+      for (let i = 0; i < m; i++) if (rnd(h.id + i, 75) < 0.8) { const hh = 0.5 + rnd(h.id + i, 76) * 0.45; put(u0 + (i + 0.5) * 0.8 / s.L, v, 1.78 - hh, 0.45 + rnd(h.id + i, 77) * 0.25, hh, 0.03, 17 + Math.floor(rnd(h.id + i, 78) * 5)); }
+    }
   }
   function tunnel(h, b, sides, e, R) { // plastic greenhouse
     const s = sides[0].L >= sides[1].L ? 0 : 1, A = sides[s], W = sides[(s + 1) % sides.length].L, n = 7;
@@ -213,7 +285,7 @@ const Village = (() => {
       for (let s = 0; s < n; s++) { const P = (f, y) => { const x = a[0] + (c[0] - a[0]) * f, z = a[1] + (c[1] - a[1]) * f; return [x, y, z, ground(x, z)]; }, f0 = s / n, f1 = (s + 1) / n, u0 = along % 500 + L * f0, u1 = along % 500 + L * f1; face(block(a[0] + (c[0] - a[0]) * f0, a[1] + (c[1] - a[1]) * f0), [P(f0, y0), P(f1, y0), P(f1, y1), P(f0, y1)], N, kind, [u0, u1, u1, u0], L, y1, seed); }
       along += L; }
   }
-  function poles() { // power poles and their cables along the old streets
+  function* poles() { // power poles and their cables along the old streets
     const spots = [];
     for (const r of roads) if (r.old && !/path|footway|steps/.test(r.cls)) {
       let left = 8, last = null;
@@ -225,6 +297,7 @@ const Village = (() => {
             let before; for (let j = 0; j <= 6; j++) { const f = j / 6, x = last[0] + (p[0] - last[0]) * f - u[1] * k, z = last[1] + (p[1] - last[1]) * f + u[0] * k, q = [x, y - Math.sin(f * Math.PI) * 0.7, z, ground(...last) * (1 - f) + g * f]; if (before) { const up = v => [v[0], v[1] + 0.035, v[2], v[3]]; face(b, [before, q, up(q), up(before)], [0, 1, 0], 10, [0, 1, 1, 0], 1, 1, 1); } before = q; } }
           last = p; }
         left -= L; }
+      yield;
     }
   }
 
@@ -236,23 +309,26 @@ const Village = (() => {
     const a = 0.6, p = (u, v) => [-476 + u * Math.cos(a) - v * Math.sin(a), -265 + u * Math.sin(a) + v * Math.cos(a)], ring = [p(-24, -20), p(24, -20), p(24, 20), p(-24, 20)], xs = ring.map(q => q[0]), zs = ring.map(q => q[1]);
     water.fish = {kind: 'water', name: 'Fish pond', inside: 1, fancy: true, ring, turn: a, box: [Math.min(...xs) - 8, Math.min(...zs) - 8, Math.max(...xs) + 8, Math.max(...zs) + 8]}; water.push(water.fish);
   }
-  const inside = (x, z) => hit(x, z, edge);
+  const inside = fastHit(edge, 16);
   const within = (list, x, z) => list.find(l => x > l.box[0] && x < l.box[2] && z > l.box[1] && z < l.box[3] && hit(x, z, l.ring));
-  const woods = land.filter(l => l.kind === 'wood'), notFarm = land.filter(l => l.kind !== 'farm').concat(water), rivers = KHOKANA.rivers.map(([cls, r]) => ({cls, line: dec(r).map(xz)}));
+  const woods = land.filter(l => l.kind === 'wood').map(l => ({...l, has: fastHit(l.ring, 8)})), notFarm = land.filter(l => l.kind !== 'farm').concat(water), rivers = KHOKANA.rivers.map(([cls, r]) => ({cls, line: dec(r).map(xz)}));
   const riverDist = (x, z) => { let d = 99; for (const r of rivers) if (r.cls === 'river') for (let i = 1; i < r.line.length; i++) d = Math.min(d, toSeg(x, z, r.line[i - 1], r.line[i])); return d; };
 
   function tree(x, z, i, big = 1) { const s = (0.7 + rnd(i, 1) * 0.7) * big; block(x, z).trees.push(rnd(i, 2) < 0.45 ? 1 : 0, x, 0, z, ground(x, z), s, s * (0.85 + rnd(i, 3) * 0.4), s, rnd(i, 4) * 6); }
-  function plant() {
+  function* plant() {
     let i = 0;
-    for (const w of woods) for (let x = w.box[0]; x < w.box[2]; x += 7) for (let z = w.box[1]; z < w.box[3]; z += 7) { i++; const px = x + rnd(i, 5) * 6, pz = z + rnd(i, 6) * 6; if (hit(px, pz, w.ring) && inside(px, pz) && !homeNear(px, pz, 2) && roadDist(px, pz) > 1 && !within(water, px, pz) && riverDist(px, pz) > 14) tree(px, pz, i, 1.15); }
+    for (const w of woods) for (let x = w.box[0]; x < w.box[2]; x += 7) { yield; for (let z = w.box[1]; z < w.box[3]; z += 7) { i++; const px = x + rnd(i, 5) * 6, pz = z + rnd(i, 6) * 6; if (w.has(px, pz) && inside(px, pz) && !homeNear(px, pz, 2) && roadDist(px, pz) > 1 && !within(water, px, pz) && riverDist(px, pz) > 14) tree(px, pz, i, 1.15); } }
     for (const t of KHOKANA.trees) { const [p] = dec(t).map(xz); if (inside(...p)) tree(...p, ++i, 1.3); }
     for (const t of KHOKANA.rows) { const l = dec(t).map(xz); for (let k = 1; k < l.length; k++) { const [a, b] = [l[k - 1], l[k]], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let d = 0; d < L; d += 6) { const x = a[0] + (b[0] - a[0]) * d / L, z = a[1] + (b[1] - a[1]) * d / L; if (inside(x, z)) tree(x, z, ++i); } } }
     for (const h of homes) if (!h.gone && rnd(h.id % 9973, 9) < (h.old ? 0.1 : 0.55)) { const a = rnd(h.id % 9973, 10) * 6.28, d = h.r + 2.5 + rnd(h.id % 9973, 11) * 4, x = h.c[0] + Math.cos(a) * d, z = h.c[1] + Math.sin(a) * d; if (inside(x, z) && !homeNear(x, z, 1.8) && roadDist(x, z) > 1) tree(x, z, ++i, 0.75); }
-    for (let x = -260; x < 300; x += 8) for (let z = -200; z < 230; z += 8) { i++; const px = x + rnd(i, 5) * 7, pz = z + rnd(i, 6) * 7; if (rnd(i, 7) < 0.5 && homeNear(px, pz, 22)?.old && !homeNear(px, pz, 4) && roadDist(px, pz) > 1.5 && homes.filter(h => h.old && Math.hypot(h.c[0] - px, h.c[1] - pz) < 38).length < 7) tree(px, pz, i, 1.2); } // dark trees along the village edge
+    for (let x = -260; x < 300; x += 8) { yield; for (let z = -200; z < 230; z += 8) { i++; const px = x + rnd(i, 5) * 7, pz = z + rnd(i, 6) * 7; if (rnd(i, 7) < 0.5 && homeNear(px, pz, 22)?.old && !homeNear(px, pz, 4) && roadDist(px, pz) > 1.5 && homes.filter(h => h.old && Math.hypot(h.c[0] - px, h.c[1] - pz) < 38).length < 7) tree(px, pz, i, 1.2); } } // dark trees along the village edge
   }
 
   // Edges of the terraces: they follow the hill, so they are lines of equal height.
-  function terraces() {
+  // ground.js holds both, worked out once by tools/bake_ground.mjs; computing them here takes seconds. Pass false to compute anyway.
+  const baked = use => use !== false && typeof GROUND !== 'undefined';
+  function terraces(use) {
+    if (baked(use)) return GROUND.terraces.map(lines => ({type: 'Feature', properties: {}, geometry: {type: 'MultiLineString', coordinates: lines.map(dec)}}));
     const S = 12, [x0, z0, x1, z1] = [0, 1].map(k => Math.min(...edge.map(p => p[k]))).concat([0, 1].map(k => Math.max(...edge.map(p => p[k])))), w = Math.ceil((x1 - x0) / S), d = Math.ceil((z1 - z0) / S), h = [], lines = new Map();
     for (let j = 0; j <= d; j++) for (let i = 0; i <= w; i++) { let s = 0; for (const a of [-24, 0, 24]) for (const b of [-24, 0, 24]) s += ground(x0 + i * S + a, z0 + j * S + b) / 9; h.push(s); }
     for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) {
@@ -263,7 +339,8 @@ const Village = (() => {
     return [...lines.values()].map(c => ({type: 'Feature', properties: {}, geometry: {type: 'MultiLineString', coordinates: c}}));
   }
   // Terraced fields: long narrow plots that share their edges. Only the pattern is invented, not where the farmland is.
-  function fields() {
+  function fields(use) {
+    if (baked(use)) return GROUND.fields.map(([c, ...q]) => { const r = dec(q); return {type: 'Feature', properties: {c}, geometry: {type: 'Polygon', coordinates: [[...r, r[0]]]}}; });
     const out = [], A = 0.42, ca = Math.cos(A), sa = Math.sin(A), U = 34, V = 12, at = (i, j) => { const n = i * 911 + j * 37, u = (i + (j % 2) * 0.4 + rnd(n, 1) * 0.4) * U, v = (j + rnd(n, 2) * 0.35) * V + Math.sin(i * 0.5 + j * 0.05) * 9; return [u * ca - v * sa, u * sa + v * ca]; };
     for (let i = -70; i < 70; i++) for (let j = -260; j < 160; j++) {
       const q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)], x = (q[0][0] + q[2][0]) / 2, z = (q[0][1] + q[2][1]) / 2;
@@ -273,12 +350,20 @@ const Village = (() => {
     return out;
   }
 
-  function build(extra) { // extra: adds the ponds, taps and other things from landmarks.js
-    for (const h of homes) if (!h.gone) house(h);
+  // Every step of the build, with a pause point after each home, so it can be spread over many frames.
+  function* steps(extra) {
+    for (const h of homes) if (!h.gone) { house(h); yield; }
     for (const [kind, r] of KHOKANA.walls) { const l = dec(r).map(xz); if (l.some(p => inside(...p))) strip(l, kind === 'wall' ? 6 : kind === 'hedge' ? 9 : 7, -0.4, kind === 'wall' ? 1.9 : 1.4, l.length * 37 % 999); }
+    yield;
     for (const w of water) if (w.inside && w.ring.length < 40 && !w.fancy) { const l = [...w.ring, w.ring[0]]; for (let k = 1; k < l.length; k++) { const [a, c] = [l[k - 1], l[k]], L = Math.hypot(c[0] - a[0], c[1] - a[1]), n = Math.ceil(L / 4), rot = Math.atan2(c[1] - a[1], c[0] - a[0]); for (let i = 0; i < n; i++) { const f = (i + 0.5) / n, x = a[0] + (c[0] - a[0]) * f, z = a[1] + (c[1] - a[1]) * f; if (roadDist(x, z) < -0.6) continue; const b = block(x, z), g = ground(x, z); box(b, x, -0.6, z, g, L / n + 0.1, 1.35, 0.4, rot, 1); box(b, x, 0.75, z, g, L / n + 0.1, 0.12, 0.55, rot, 11); } } }
-    poles(); plant(); extra?.();
-    return [...blocks.values()].map(b => ({x: b.x, z: b.z, pos: new Float32Array(b.pos), info: new Uint16Array(b.info), nrm: new Int8Array(b.nrm), col: new Uint8Array(b.col), idx: new Uint32Array(b.idx), boxes: new Float32Array(b.boxes), drums: new Float32Array(b.drums), trees: new Float32Array(b.trees)}));
+    yield* poles(); yield* plant(); extra?.();
   }
-  return {origin: O, K, M0, dec, xz, ll, ground, edge, homes, roads, widthOf, land, water, rivers, inside, homeAt, homeNear, roadDist, build, fields, terraces, block, box, strip, face};
+  const pack = () => [...blocks.values()].map(b => ({x: b.x, z: b.z, pos: new Float32Array(b.pos), info: new Uint16Array(b.info), nrm: new Int8Array(b.nrm), col: new Uint8Array(b.col), idx: new Uint32Array(b.idx), boxes: new Float32Array(b.boxes), drums: new Float32Array(b.drums), trees: new Float32Array(b.trees)}));
+  function build(extra) { for (const _ of steps(extra)); return pack(); }
+  // The same build without freezing the page: works ~8 ms at a time, then lets the map draw a frame.
+  function buildSlowly(done, extra) {
+    const it = steps(extra), run = () => { const end = performance.now() + 8; while (performance.now() < end) if (it.next().done) return done(pack()); setTimeout(run, 0); };
+    run();
+  }
+  return {origin: O, K, M0, dec, xz, ll, ground, edge, homes, roads, widthOf, land, water, rivers, inside, homeAt, homeNear, roadDist, build, buildSlowly, fields, terraces, block, box, strip, face};
 })();

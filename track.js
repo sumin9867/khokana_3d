@@ -40,6 +40,7 @@ const inBuilding = at => !!Village.homeAt(...Village.xz(at));
 function updatePosition({at, heading, speed, accuracy, time, mode}) {
   if (!ready) return void map.once('load', () => updatePosition({at, heading, speed, accuracy, time, mode}));
   if (!Array.isArray(at) || !at.every(Number.isFinite)) throw new Error('position needs at: [lng, lat]');
+  if (me?.manual) Walk.stop(); // a real position ends walking by hand
   if (!inArea(at)) { stopTracking(); return toast('You are too far from Khokana to show on this map'); }
   // Judge speed by when positions were measured: a busy phone can deliver several at once.
   const now = performance.now(), stamp = Number.isFinite(time) ? time : Date.now(), first = !me;
@@ -100,9 +101,9 @@ function glide(now) {
 }
 function follow(on) {
   if (!me) return;
-  if (me.follow !== on) host.emit({type: 'follow', value: on});
-  me.follow = on; $('#locate').setAttribute('aria-pressed', on);
-  if (on) { map.stop(); $('#card').hidden = true; if (!me.running) { me.running = true; me.last = performance.now(); requestAnimationFrame(glide); } }
+  me.follow = on; $('#locate').setAttribute('aria-pressed', on && !me.manual);
+  if (on && me.manual) { map.stop(); Walk.wake(); }
+  else if (on) { map.stop(); $('#card').hidden = true; if (!me.running) { me.running = true; me.last = performance.now(); requestAnimationFrame(glide); } }
 }
 function stopTracking() {
   if (watch !== null) { navigator.geolocation.clearWatch(watch); watch = null; }
@@ -121,8 +122,8 @@ area.addEventListener('wheel', () => follow(false), {capture: true, passive: tru
 
 let watch = null;
 $('#locate').onclick = () => {
-  if (me) return follow(!me.follow);
-  if (host.inApp) return host.emit({type: 'locate'}); // the app around the map has its own GPS
+  if (me?.manual) Walk.stop(); // GPS instead of walking by hand
+  else if (me) return follow(!me.follow);
   if (!navigator.geolocation) return toast('This browser cannot share your position');
   if (watch !== null) return;
   toast('Finding your position…');

@@ -105,6 +105,7 @@ const Landmarks = (() => {
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(pos, 3)); add(s, geo, m, 0, 0, 0); box(s, a * 2, 0.16, b * 2, WOOD, 0, h - 0.06, 0); box(s, r * 2, 0.22, 0.3, PALE, 0, h + up, 0);
     for (const [i, j] of [[0, 4], [3, 4], [1, 5], [2, 5]]) { const p = new THREE.Vector3(...P[i]), q = new THREE.Vector3(...P[j]), o = box(s, 0.24, 0.16, p.distanceTo(q), PALE, 0, 0, 0); o.position.copy(p).add(q).multiplyScalar(0.5); o.lookAt(s.localToWorld(q.clone())); o.position.y += 0.06; }
   }
+  function tiledHouse() { const g = new THREE.Group(); wing(g, 0, 0, 7.5, 5, 7.2, 0); return g; }
   function courtyard() { const g = new THREE.Group(); wing(g, 0, 4.3, 14.4, 4.2, 6.6, 0); wing(g, 0, -4.3, 14.4, 4.2, 5.8, 0); wing(g, -5.2, 0, 8, 3.8, 5.6, Math.PI / 2); wing(g, 5.2, 0, 8, 3.8, 5.6, Math.PI / 2); box(g, 7, 0.3, 4.6, STONE, 0, 0, 0); return g; }
   function pondHouse() { // white terrace with a pink-red sheet roof along the pond side (+x)
     const g = new THREE.Group(), w = 12.4, d = 19; box(g, w, 11, d, BRICK, 0, 3.5, 0); box(g, w - 4.2, 0.2, d - 0.4, ROOFTOP, -2, 9.05, 0); for (const [x, z, a, b] of [[-w / 2, 0, 0.2, d], [-2, d / 2, w - 4, 0.2], [-2, -d / 2, w - 4, 0.2]]) box(g, a, 0.9, b, WHITE, x, 9.4, z);
@@ -166,7 +167,7 @@ const Landmarks = (() => {
   const bus = KHOKANA.named.find(n => n[0] === 'Khokana Bus Park'); PLACES.find(p => p.id === 'buspark').at = [KHOKANA.origin[0] + bus[3] / 1e7, KHOKANA.origin[1] + bus[4] / 1e7];
   const [dey, deyAt] = deyPukhu(Village.water.dey.ring), EXTRAS = [ // positions read from the drone videos and satellite pictures
     {at: D(-0.5, 2), turn: 2.678, make: chaitya}, {at: D(...deyAt), turn: 0, make: () => dey, over: Village.water.dey.ring},
-    {at: D(-14.9, -26.1), turn: -0.561, make: courtyard}, {at: D(2.6, -28.2), turn: -0.561, make: pondHouse}, {at: D(9.4, -17.2), turn: 2.678, make: shelter(TERRA)}, {at: D(15, -13), turn: 2.678, make: shelter(mat('#7c7a4c'))},
+    {at: D(-14.9, -26.1), turn: -0.561, make: courtyard}, {at: D(-21, 3), turn: -0.464, make: courtyard}, {at: D(-14.1, 9.9), turn: -0.464, make: tiledHouse}, // tiled courtyard house and two-level tiled house (1), south-west of the temple, south-west of the temple: 2019 scan and satellite {at: D(2.6, -28.2), turn: -0.561, make: pondHouse}, {at: D(9.4, -17.2), turn: 2.678, make: shelter(TERRA)}, {at: D(15, -13), turn: 2.678, make: shelter(mat('#7c7a4c'))},
     {at: D(-476, -265), turn: -Village.water.fish.turn, make: fishPond, over: Village.water.fish.ring}, {at: [85.28556, 27.64318], turn: 0.6, make: arch}
   ];
   // Models were placed by eye from photos; step any that stands on a street (OpenStreetMap) sideways off it.

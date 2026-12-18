@@ -14,3 +14,11 @@ const KNOWN = (() => {
     116562: {floors: 2, roof: false, paint: GREY}, 114761: {floors: 3, roof: false, paint: CREAM}, 115715: {floors: 3, roof: false, paint: BRICK}, 122218: {floors: 2, roof: true, tin: [170, 176, 180]}, 111308: {floors: 3, roof: false, paint: CREAM}, 119586: {floors: 3, roof: false, paint: GREY}
   };
 })();
+
+// Roofs read by eye from a top-down screenshot of the 2019 3D drone scan (Airlift Technology on Sketchfab, no licence:
+// only these facts were noted, nothing copied). g: rice drying on a flat roof, c: bare concrete, t: tin sheet, l: clay tiles, b: also a blue sheet.
+// Houses already described from the 2024-25 videos and Street View keep that description.
+(() => {
+  const SCAN = {100917: 't', 101048: 'gb', 101167: 'gb', 101298: 't', 101429: 't', 108923: 'c', 108799: 't', 108967: 'g', 109098: 'g', 111184: 'c', 115505: 'c', 115743: 'g', 117836: 'c', 117885: 't', 118172: 'g', 118501: 'g', 118928: 'g', 119089: 'c', 119334: 'g', 119432: 'c', 119607: 'g', 119950: 'c', 120503: 'g', 121343: 'g', 121497: 'g', 121686: 'c', 122302: 'c', 123583: 'g', 124941: 'c', 128364: 'g', 452527057: 'g', 103752: 'c', 103883: 'c', 104014: 'c', 105570: 'c', 105754: 't', 105885: 'c', 105922: 'l', 106727: 't', 106858: 'cb', 107483: 'c', 107614: 'cb', 107679: 'l', 107810: 'l', 109212: 'c', 112096: 'c', 112227: 'c', 113489: 'l', 114847: 'c', 115183: 'c', 115288: 'g', 116702: 'g', 116800: 'c', 119894: 'c', 120314: 'c', 121161: 'c', 121210: 'g', 124115: 'g', 106622: 'c', 107154: 'c', 108708: 't', 108839: 't', 112327: 'g', 113055: 'g', 113734: 'c', 114378: 't', 114763: 'gb', 116436: 'c', 116674: 'c', 116681: 'g', 118522: 'g', 118690: 'g', 119159: 'cb', 119166: 'g', 120062: 'g', 121028: 'c', 123191: 'c', 125305: 'l', 126110: 'g', 126649: 'c', 127272: 'g', 452533027: 'g', 105887: 't', 106018: 'c', 106202: 'g', 108582: 'c', 108713: 'c', 109343: 'g', 115001: 'c', 115197: 't', 115512: 'c', 124822: 'g'};
+  for (const [id, k] of Object.entries(SCAN)) if (!KNOWN[id]) KNOWN[id] = k[0] === 't' ? {roof: true, tin: [168, 170, 172], floors: 3} : k[0] === 'l' ? {roof: true, tile: [138, 112, 98], trad: true} : {roof: false, grain: k[0] === 'g', blue: k.includes('b')};
+})();

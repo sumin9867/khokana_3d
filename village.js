@@ -189,13 +189,14 @@ const Village = (() => {
   // What stands on the flat roofs: stair room, water tanks, solar heater, and steel rods waiting for the next floor.
   function terrace(h, b, sides, e, H, floors, R) {
     if (h.area < 28) return;
+    const fix = h.fix || {};
     const s = sides.reduce((a, c) => c.L > a.L ? c : a), deep = h.area / s.L, put = (u, v, y, w, hh, d, kind) => { const [x, z] = s.at(s.L * u, -deep * v); if (hit(x, z, h.ring)) box(b, x, H + y, z, e, w, hh, d, s.rot, kind); return [x, z]; };
     const room = R(40) < 0.7; if (room) { put(0.22, 0.3, 0, 2.9, 2.5, Math.min(3.4, deep * 0.5), R(41) < 0.4 ? 1 : 0); put(0.22, 0.3, 2.5, 3.4, 0.14, Math.min(3.9, deep * 0.6), 0); }
     if (R(42) < 0.3) { const [x, z] = s.at(s.L * 0.22, -deep * 0.3), y = H + (room ? 2.64 : 0.1); for (let i = 0; i < (R(43) < 0.4 ? 2 : 1); i++) b.drums.push(x + i * 1.3 - 0.5, y, z, e, 1.15, 1.35, 1.15, 0, R(44) < 0.75 ? 2 : 15); }
     if (R(45) < 0.12) { put(0.7, 0.5, 0.35, 1.9, 0.08, 1.3, 6); const [x, z] = s.at(s.L * 0.7, -deep * 0.5); b.drums.push(x, H, z, e, 0.12, 0.4, 0.12, 0, 3); }
     if (R(46) < 0.4) for (const c of sides) { const [x, z] = c.at(0.3, -0.3); for (const k of [-0.1, 0.1]) box(b, x + k, H + 0.8, z + k, e, 0.035, 0.9, 0.035, 0, 16); }
-    if (R(48) < 0.68) { const w = s.L * (0.45 + 0.25 * R(52)), d = deep * (0.4 + 0.25 * R(53)), two = R(54) < 0.35; for (let k = 0; k < (two ? 2 : 1); k++) put(two ? 0.38 + k * 0.32 : 0.6, 0.58, 0.03, two ? w * 0.45 : w, 0.04, d, R(49) < 0.97 ? 9 : 10); } // rice spread out to dry: most roofs in the 3D scan
-    if (R(55) < 0.3) put(0.25 + 0.5 * R(56), 0.2 + 0.6 * R(57), 0.05, Math.min(3.2, s.L * 0.35), 0.03, Math.min(2.6, deep * 0.3), 15); // blue plastic sheet laid flat
+    if (fix.grain ?? R(48) < 0.68) { const w = s.L * (0.45 + 0.25 * R(52)), d = deep * (0.4 + 0.25 * R(53)), two = R(54) < 0.35; for (let k = 0; k < (two ? 2 : 1); k++) put(two ? 0.38 + k * 0.32 : 0.6, 0.58, 0.03, two ? w * 0.45 : w, 0.04, d, R(49) < 0.97 ? 9 : 10); } // rice spread out to dry: most roofs in the 3D scan
+    if (fix.blue ?? R(55) < 0.3) put(0.25 + 0.5 * R(56), 0.2 + 0.6 * R(57), 0.05, Math.min(3.2, s.L * 0.35), 0.03, Math.min(2.6, deep * 0.3), 15); // blue plastic sheet laid flat
     if (R(50) < 0.1) put(0.68, 0.7, 1.9, Math.min(4, s.L * 0.45), 0.07, Math.min(3, deep * 0.4), R(51) < 0.5 ? 15 : 3); // blue or tin sheet
     if (R(47) < 0.3) for (let i = 0; i < 4; i++) put(0.5 + i * 0.1, 0.12, 0, 0.45, 0.5, 0.45, i % 2 ? 1 : 7); // flower pots
   }

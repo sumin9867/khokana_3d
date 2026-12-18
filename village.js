@@ -174,7 +174,7 @@ const Village = (() => {
     if (front) {
       const [x, z] = s.at(s.L / 2, 0.45); box(b, x, -0.6, z, e, s.L, 0.82, 0.9, s.rot, 11); // raised stone kerb (peti) along the street
       if (R(20 + side) < 0.22 && s.L > 4) { const [x, z] = s.at(s.L * 0.3, 1.7); if (!homeAt(x, z) && roadDist(x, z) > -1.2) { const g = ground(x, z), k = 0.7 + R(21) * 0.5; b.drums.push(x, 0, z, g, 1.9 * k, 1.1 * k, 1.9 * k, 0, 9, x, 1.1 * k, z, g, 1.25 * k, 0.7 * k, 1.25 * k, 0, 9, x, 1.8 * k, z, g, 0.55 * k, 0.45 * k, 0.55 * k, 0, 9); } } // straw stack
-      else if (R(22 + side) < 0.3 && s.L > 4) { const [x, z] = s.at(s.L * 0.6, 2); if (!homeAt(x, z)) box(b, x, 0.02, z, ground(x, z), 2.6, 0.05, 1.7, s.rot, R(23) < 0.25 ? 10 : 9); } // grain or chillies on a mat
+      else if (R(22 + side) < 0.3 && s.L > 4) { const [x, z] = s.at(s.L * 0.6, 2); if (!homeAt(x, z)) box(b, x, 0.02, z, ground(x, z), 2.6, 0.05, 1.7, s.rot, R(23) < 0.08 ? 10 : 9); } // grain or chillies on a mat
     }
   }
 
@@ -191,11 +191,12 @@ const Village = (() => {
     if (h.area < 28) return;
     const s = sides.reduce((a, c) => c.L > a.L ? c : a), deep = h.area / s.L, put = (u, v, y, w, hh, d, kind) => { const [x, z] = s.at(s.L * u, -deep * v); if (hit(x, z, h.ring)) box(b, x, H + y, z, e, w, hh, d, s.rot, kind); return [x, z]; };
     const room = R(40) < 0.7; if (room) { put(0.22, 0.3, 0, 2.9, 2.5, Math.min(3.4, deep * 0.5), R(41) < 0.4 ? 1 : 0); put(0.22, 0.3, 2.5, 3.4, 0.14, Math.min(3.9, deep * 0.6), 0); }
-    if (R(42) < 0.75) { const [x, z] = s.at(s.L * 0.22, -deep * 0.3), y = H + (room ? 2.64 : 0.1); for (let i = 0; i < (R(43) < 0.4 ? 2 : 1); i++) b.drums.push(x + i * 1.3 - 0.5, y, z, e, 1.15, 1.35, 1.15, 0, R(44) < 0.75 ? 2 : 15); }
-    if (R(45) < 0.3) { put(0.7, 0.5, 0.35, 1.9, 0.08, 1.3, 6); const [x, z] = s.at(s.L * 0.7, -deep * 0.5); b.drums.push(x, H, z, e, 0.12, 0.4, 0.12, 0, 3); }
+    if (R(42) < 0.3) { const [x, z] = s.at(s.L * 0.22, -deep * 0.3), y = H + (room ? 2.64 : 0.1); for (let i = 0; i < (R(43) < 0.4 ? 2 : 1); i++) b.drums.push(x + i * 1.3 - 0.5, y, z, e, 1.15, 1.35, 1.15, 0, R(44) < 0.75 ? 2 : 15); }
+    if (R(45) < 0.12) { put(0.7, 0.5, 0.35, 1.9, 0.08, 1.3, 6); const [x, z] = s.at(s.L * 0.7, -deep * 0.5); b.drums.push(x, H, z, e, 0.12, 0.4, 0.12, 0, 3); }
     if (R(46) < 0.4) for (const c of sides) { const [x, z] = c.at(0.3, -0.3); for (const k of [-0.1, 0.1]) box(b, x + k, H + 0.8, z + k, e, 0.035, 0.9, 0.035, 0, 16); }
-    if (R(48) < 0.4) put(0.6, 0.35, 0.03, Math.min(3.4, s.L * 0.4), 0.05, Math.min(2.6, deep * 0.35), R(49) < 0.8 ? 9 : 10); // crops drying
-    if (R(50) < 0.22) put(0.68, 0.7, 1.9, Math.min(4, s.L * 0.45), 0.07, Math.min(3, deep * 0.4), R(51) < 0.5 ? 15 : 3); // blue or tin sheet
+    if (R(48) < 0.68) { const w = s.L * (0.45 + 0.25 * R(52)), d = deep * (0.4 + 0.25 * R(53)), two = R(54) < 0.35; for (let k = 0; k < (two ? 2 : 1); k++) put(two ? 0.38 + k * 0.32 : 0.6, 0.58, 0.03, two ? w * 0.45 : w, 0.04, d, R(49) < 0.97 ? 9 : 10); } // rice spread out to dry: most roofs in the 3D scan
+    if (R(55) < 0.3) put(0.25 + 0.5 * R(56), 0.2 + 0.6 * R(57), 0.05, Math.min(3.2, s.L * 0.35), 0.03, Math.min(2.6, deep * 0.3), 15); // blue plastic sheet laid flat
+    if (R(50) < 0.1) put(0.68, 0.7, 1.9, Math.min(4, s.L * 0.45), 0.07, Math.min(3, deep * 0.4), R(51) < 0.5 ? 15 : 3); // blue or tin sheet
     if (R(47) < 0.3) for (let i = 0; i < 4; i++) put(0.5 + i * 0.1, 0.12, 0, 0.45, 0.5, 0.45, i % 2 ? 1 : 7); // flower pots
   }
   function tunnel(h, b, sides, e, R) { // plastic greenhouse

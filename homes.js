@@ -30,7 +30,7 @@ const homes = (() => {
     float rnd(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
     float box(vec2 p, vec2 c, vec2 h, float aa) { vec2 d = abs(p - c) - h; return 1. - smoothstep(-aa, aa, max(d.x, d.y)); }
     vec3 paint(float s) {
-      if (s < .30) return vec3(.64, .33, .24); if (s < .42) return vec3(.71, .42, .31);
+      if (s < .30) return vec3(.69, .50, .43); if (s < .42) return vec3(.75, .57, .49); // faded brick, as in the 3D scan
       if (s < .54) return vec3(.90, .85, .74); if (s < .63) return vec3(.86, .66, .56);
       if (s < .71) return vec3(.87, .74, .48); if (s < .78) return vec3(.67, .74, .77);
       if (s < .86) return vec3(.89, .88, .84); if (s < .94) return vec3(.69, .67, .63);
@@ -41,10 +41,10 @@ const homes = (() => {
       float seed = floor(vI.w + .5), L = vI.y, H = vI.z, s = rnd(vec3(seed, 1., 7.));
       vec3 wall = paint(s), col, glow = vec3(0.);
       float type = floor(vR.w * 255. + .5), trad = vKind < 3.5 ? step(.5, type) * step(type, 1.5) : 0., brick = max(max(step(s, .42), trad), step(3.5, type) * step(type, 4.5));
-      if (type > 3.5 && type < 4.5 && vKind < 3.5) wall = mix(vec3(.60, .32, .24), vec3(.72, .45, .34), s);
+      if (type > 3.5 && type < 4.5 && vKind < 3.5) wall = mix(vec3(.66, .47, .40), vec3(.76, .57, .49), s);
       vec3 seen = clamp(mix(vec3(dot(vR.rgb, vec3(.33))), vR.rgb, 1.25) * 1.12, 0., .95); // roof colour measured in the drone photo
       if (type > 4.5 && vKind < 3.5) { wall = vR.rgb; brick = step(vR.b + .12, vR.r) * step(vR.r, .72); }
-      if (trad > .5) wall = mix(mix(vec3(.52, .29, .21), vec3(.66, .41, .30), rnd(vec3(seed, 2., 5.))), vec3(.60, .50, .40), .5 * step(.75, rnd(vec3(seed, 6., 5.)))); // old sun-dried or fired brick
+      if (trad > .5) wall = mix(mix(vec3(.55, .36, .29), vec3(.66, .46, .37), rnd(vec3(seed, 2., 5.))), vec3(.60, .50, .40), .5 * step(.75, rnd(vec3(seed, 6., 5.)))); // old sun-dried or fired brick
       if (vKind > 10.5) col = vec3(.24, .15, .10) * (.8 + .3 * step(.5, fract(vI.x / .5))); // boards and rafters under the eaves
       else if (vKind > 9.5) col = vec3(.09); // cable
       else if (vKind > 5.5) { // compound walls, railings, wire fences, hedges. info = along, length, height
@@ -76,7 +76,7 @@ const homes = (() => {
           col = seen * (1. + .16 * sin(vI.x * 21.) * near) * (1. - .22 * step(.96, fract(vI.x / 1.1)) * near);
           col = mix(col, vec3(.45, .28, .20), .25 * step(.82, rnd(vec3(floor(vI.x / 1.1), seed, 4.))));
         } else { // clay tiles in rows
-          col = type > 2.5 ? seen : mix(vec3(.60, .38, .28), vec3(.69, .46, .34), rnd(vec3(seed, 3., 3.)));
+          col = mix(type > 2.5 ? seen : mix(vec3(.60, .38, .28), vec3(.69, .46, .34), rnd(vec3(seed, 3., 3.))), vec3(.46, .41, .38), .3); // weathered grey-brown tiles
           float row = vY * 4., tile = vI.x * 3.2 + .5 * mod(floor(row), 2.);
           col *= mix(1., (.66 + .42 * smoothstep(0., .4, fract(row))) * (.86 + .16 * sin(tile * 6.283)) * (.92 + .16 * rnd(vec3(floor(tile), floor(row), seed))), near);
         }
@@ -84,7 +84,7 @@ const homes = (() => {
         float fw = fwidth(vXZ.x) + fwidth(vXZ.y), near = 1. - smoothstep(.08, .5, fw);
         if (type > 1.5 && type < 2.5) col = seen * (1. + .14 * sin(vXZ.x * 21.) * near) * (1. - .2 * step(.97, fract(vXZ.x / 2.4)) * near);
         else { // concrete terrace: screed panels, weather stains
-          col = type > .5 ? mix(seen, vec3(.72, .70, .67), .45) : (rnd(vec3(seed, 5., 2.)) < .3 ? vec3(.68, .50, .42) : vec3(.72, .70, .66));
+          col = rnd(vec3(seed, 5., 2.)) < .15 ? vec3(.74, .66, .62) : mix(vec3(.72, .71, .68), vec3(.82, .81, .78), rnd(vec3(seed, 5., 3.))); // pale concrete
           vec2 q = fract(vXZ / 3.); col *= 1. - .16 * max(step(q.x, .02), step(q.y, .02)) * near;
           vec2 g = vXZ * .45, i = floor(g), h = fract(g); h = h * h * (3. - 2. * h);
           col *= .88 + .2 * mix(mix(rnd(vec3(i, seed)), rnd(vec3(i + vec2(1., 0.), seed)), h.x), mix(rnd(vec3(i + vec2(0., 1.), seed)), rnd(vec3(i + 1., seed)), h.x), h.y);
@@ -159,13 +159,13 @@ const homes = (() => {
     void main() {
       vKind = face.w; vY = spot.y; vI = info.xyz / 100.;
       float s = fract(info.w * .6180), type = roof.w * 255.;
-      vC = s < .30 ? vec3(.64, .35, .26) : s < .42 ? vec3(.71, .44, .33) : s < .58 ? vec3(.90, .85, .74) : s < .68 ? vec3(.86, .68, .58) : s < .78 ? vec3(.67, .74, .77) : s < .90 ? vec3(.89, .88, .84) : vec3(.69, .67, .63);
-      if (vKind > .5 && vKind < 1.5) vC = s < .3 ? vec3(.68, .52, .44) : vec3(.74, .72, .68);
+      vC = s < .30 ? vec3(.66, .46, .39) : s < .42 ? vec3(.72, .53, .45) : s < .58 ? vec3(.90, .85, .74) : s < .68 ? vec3(.86, .68, .58) : s < .78 ? vec3(.67, .74, .77) : s < .90 ? vec3(.89, .88, .84) : vec3(.69, .67, .63);
+      if (vKind > .5 && vKind < 1.5) vC = s < .15 ? vec3(.74, .66, .62) : vec3(.77, .76, .73);
       else if (vKind > 1.5 && vKind < 2.5) vC = roof.rgb;
       else if (vKind > 9.5) vC = vec3(.2, .13, .1);
       else if (type > 4.5 && vKind < 3.5) vC = roof.rgb;
-      else if (type > 3.5 && vKind < 3.5) vC = mix(vec3(.62, .35, .26), vec3(.72, .46, .35), s);
-      else if (type > .5 && type < 1.5 && vKind < 3.5) vC = mix(vec3(.54, .31, .22), vec3(.66, .42, .31), s);
+      else if (type > 3.5 && vKind < 3.5) vC = mix(vec3(.66, .47, .40), vec3(.76, .57, .49), s);
+      else if (type > .5 && type < 1.5 && vKind < 3.5) vC = mix(vec3(.55, .37, .30), vec3(.66, .46, .37), s);
       else if (vKind > 8.5) vC = vec3(.30, .42, .20);
       else if (vKind > 5.5) vC = vec3(.68, .58, .50);
       else if (vKind > 3.5) vC = vec3(.60, .59, .58);
@@ -190,7 +190,7 @@ const homes = (() => {
     void main() {
       float c = cos(iSize.w), s = sin(iSize.w); mat2 r = mat2(c, s, -s, c);
       vec3 p = position * iSize.xyz; p.xz = r * p.xz; vN = normal; vN.xz = r * vN.xz; vP = position;
-      vC = iKind < .5 ? vec3(.82, .78, .70) : iKind < 1.5 ? vec3(.66, .38, .29) : iKind < 2.5 ? vec3(.13, .14, .16) : iKind < 3.5 ? vec3(.75, .79, .82) : iKind < 4.5 ? vec3(.33, .20, .13) : iKind < 5.5 ? vec3(.86, .84, .79) : iKind < 6.5 ? vec3(.10, .16, .30) : iKind < 7.5 ? vec3(.25, .42, .17) : iKind < 8.5 ? vec3(.27, .165, .105) : iKind < 9.5 ? vec3(.80, .68, .38) : iKind < 10.5 ? vec3(.66, .13, .09) : iKind < 11.5 ? vec3(.60, .56, .50) : iKind < 12.5 ? vec3(.86, .62, .20) : iKind < 13.5 ? vec3(.72, .20, .24) : iKind < 14.5 ? vec3(.85, .88, .87) : iKind < 15.5 ? vec3(.16, .36, .62) : vec3(.42, .26, .18);
+      vC = iKind < .5 ? vec3(.82, .78, .70) : iKind < 1.5 ? vec3(.66, .38, .29) : iKind < 2.5 ? vec3(.13, .14, .16) : iKind < 3.5 ? vec3(.75, .79, .82) : iKind < 4.5 ? vec3(.33, .20, .13) : iKind < 5.5 ? vec3(.86, .84, .79) : iKind < 6.5 ? vec3(.10, .16, .30) : iKind < 7.5 ? vec3(.25, .42, .17) : iKind < 8.5 ? vec3(.27, .165, .105) : iKind < 9.5 ? vec3(.80, .73, .55) : iKind < 10.5 ? vec3(.66, .13, .09) : iKind < 11.5 ? vec3(.60, .56, .50) : iKind < 12.5 ? vec3(.86, .62, .20) : iKind < 13.5 ? vec3(.72, .20, .24) : iKind < 14.5 ? vec3(.85, .88, .87) : iKind < 15.5 ? vec3(.16, .36, .62) : vec3(.42, .26, .18);
       if (iKind > 3.5 && iKind < 5.5) vP.z += 10.;
       gl_Position = projectionMatrix * modelViewMatrix * vec4(p.x + iSpot.x, stand(p.y + iSpot.y, iSpot.w, iSpot.xz), p.z + iSpot.z, 1.); vW = gl_Position.w;
     }`, fragmentShader: `

@@ -2,7 +2,7 @@
 // real positions (OpenStreetMap). Sizes in metres; a model faces +z before it is turned. Load after village.js.
 const Landmarks = (() => {
   const mat = c => new THREE.MeshLambertMaterial({color: c, flatShading: true});
-  const BRICK = mat('#7d2f26'), DARK = mat('#75402f'), WOOD = mat('#3a2419'), TILE = mat('#8a6250'), CLAY = mat('#a1705a'), SLATE = mat('#4f4a4c'), ORANGE = mat('#b04a31'), TERRA = mat('#b8683f'), PALE = mat('#e4ddcf'), ALGAE = mat('#93a765'), DEEP = mat('#2f5f5c'), PINK = mat('#b95553'), ROOFTOP = mat('#c4bdad'), GOLD = mat('#e3ac32'),
+  const BRICK = mat('#7d2f26'), DARK = mat('#75402f'), WOOD = mat('#3a2419'), TILE = mat('#8a6250'), CLAY = mat('#a1705a'), SLATE = mat('#4f4a4c'), ORANGE = mat('#b04a31'), TERRA = mat('#9c6f5c'), PALE = mat('#e4ddcf'), ALGAE = mat('#93a765'), DEEP = mat('#2f5f5c'), PINK = mat('#b95553'), ROOFTOP = mat('#c4bdad'), GOLD = mat('#e3ac32'),
         STEP = mat('#9c7362'), STONE = mat('#b9aa95'), GLASS = mat('#1c1412'), WHITE = mat('#f1ece0'), RED = mat('#a32f25'), WATER = mat('#5d8f9c');
   const add = (g, geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
   const box = (g, w, h, d, m, x, y, z) => add(g, new THREE.BoxGeometry(w, h, d), m, x, y, z);

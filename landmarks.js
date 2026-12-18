@@ -165,7 +165,7 @@ const Landmarks = (() => {
   ];
   const bus = KHOKANA.named.find(n => n[0] === 'Khokana Bus Park'); PLACES.find(p => p.id === 'buspark').at = [KHOKANA.origin[0] + bus[3] / 1e7, KHOKANA.origin[1] + bus[4] / 1e7];
   const [dey, deyAt] = deyPukhu(Village.water.dey.ring), EXTRAS = [ // positions read from the drone videos and satellite pictures
-    {at: D(-0.5, 2), turn: 2.678, make: chaitya}, {at: D(13, 6.6), turn: 1.08, make: chaitya}, {at: D(...deyAt), turn: 0, make: () => dey, over: Village.water.dey.ring},
+    {at: D(-0.5, 2), turn: 2.678, make: chaitya}, {at: D(...deyAt), turn: 0, make: () => dey, over: Village.water.dey.ring},
     {at: D(-14.9, -26.1), turn: -0.561, make: courtyard}, {at: D(2.6, -28.2), turn: -0.561, make: pondHouse}, {at: D(9.4, -17.2), turn: 2.678, make: shelter(TERRA)}, {at: D(15, -13), turn: 2.678, make: shelter(mat('#7c7a4c'))},
     {at: D(-476, -265), turn: -Village.water.fish.turn, make: fishPond, over: Village.water.fish.ring}, {at: [85.28556, 27.64318], turn: 0.6, make: arch}
   ];

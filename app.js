@@ -14,7 +14,8 @@ const geo = features => ({type: 'geojson', data: {type: 'FeatureCollection', fea
 const ringOf = list => [list.map(p => Village.ll(...p))], lineOf = list => list.map(p => Village.ll(...p));
 const edgeLL = [...Village.edge, Village.edge[0]].map(p => Village.ll(...p));
 const FOOT = ['path', 'footway', 'steps', 'cycleway'], shown = new Set(PLACES.map(p => p.name));
-const other = KHOKANA.named.map(([name, ne, kind, x, y]) => ({name, ne: ne === name ? '' : ne, kind, at: [KHOKANA.origin[0] + x / 1e7, KHOKANA.origin[1] + y / 1e7]}))
+const same = (o, p) => (o.name + ' ' + o.ne).toLowerCase().split(/[\s,()]+/).some(w => w.length > 4 && (p.name + ' ' + p.ne).toLowerCase().includes(w)) && Math.hypot((o.at[0] - p.at[0]) * 98620, (o.at[1] - p.at[1]) * 110850) < 80;
+const other = KHOKANA.named.map(([name, ne, kind, x, y]) => ({name, ne: ne === name ? '' : ne, kind, at: [KHOKANA.origin[0] + x / 1e7, KHOKANA.origin[1] + y / 1e7]})).filter(o => !PLACES.some(p => p.at && same(o, p))) // one name per place: ours stands on the model
   .filter(o => !PLACES.some(p => Math.hypot(...Village.xz(p.at).map((v, i) => v - Village.xz(o.at)[i])) < 14) && !['place', 'atm'].includes(o.kind));
 const src = (id, type, source, rest = {}) => ({id, type, source, ...rest});
 const is = (k, ...v) => ['in', ['get', k], ['literal', v]];
@@ -43,7 +44,7 @@ const style = {
     src('casing', 'line', 'roads', {filter: ['!', ['get', 'foot']], layout: round, paint: {'line-width': metres(['+', ['get', 'w'], 0.7], 0.8)}}),
     src('path', 'line', 'roads', {filter: ['get', 'foot'], minzoom: 14, layout: round, paint: {'line-width': metres(['get', 'w'], 0.5)}}),
     src('road', 'line', 'roads', {filter: ['!', ['get', 'foot']], layout: round, paint: {'line-width': metres(['get', 'w'], 0.6)}}),
-    src('brick', 'line', 'roads', {filter: ['all', ['==', ['get', 'old'], 1], ['!', ['get', 'foot']], ['!', is('cls', 'track', 'service')]], minzoom: 15.5, paint: {'line-width': metres(['get', 'w']), 'line-pattern': 'brick'}}),
+    src('brick', 'line', 'roads', {filter: ['all', ['==', ['get', 'old'], 1], ['!', is('cls', 'track', 'service', 'path')]], minzoom: 15.5, paint: {'line-width': metres(['get', 'w']), 'line-pattern': 'brick'}}),
     src('near', 'fill', 'near'), src('building', 'fill', 'homes'), src('outside', 'fill', 'outside'),
     src('edge', 'line', 'edge', {layout: round, paint: {'line-color': '#c4402f', 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1.5, 17, 3.5], 'line-dasharray': [2, 1.6]}}),
     {id: 'osm', type: 'raster', source: 'osm', layout: {visibility: 'none'}},
@@ -57,7 +58,7 @@ const style = {
 const PALETTE = { // [day, sunrise/sunset, night]
   ground:  ['#b9c08a', '#c3ac7c', '#1c2530'], farm: ['#7fa650', '#9c9c52', '#17291f'], grass: ['#93b566', '#a9a663', '#1a2d22'], wood: ['#4f7a3d', '#667244', '#12221a'], town: ['#cfc1a0', '#d3b48b', '#2a2c38'], sand: ['#d6c79f', '#dcb98a', '#33343c'],
   f0: ['#6f9f42', '#8c9448', '#162a1d'], f1: ['#79a849', '#96994c', '#182d1f'], f2: ['#659639', '#858d42', '#14271b'], f3: ['#86b152', '#a2a253', '#1b3022'], f4: ['#9dbb58', '#b3aa58', '#213224'],
-  bund:    ['#47702c', '#656a33', '#0e1c14'], earth: ['#b39a78', '#bd9468', '#29262c'], water: ['#6f9d8c', '#b09a80', '#16303e'], road: ['#cbc3b3', '#d3b796', '#45444e'], casing: ['#a09684', '#ab8a66', '#22232c'], path: ['#cdb98f', '#cfa97c', '#3a3840'],
+  bund:    ['#47702c', '#656a33', '#0e1c14'], earth: ['#b0a394', '#b99c82', '#29262c'], water: ['#6f9d8c', '#b09a80', '#16303e'], road: ['#cbc3b3', '#d3b796', '#45444e'], casing: ['#a09684', '#ab8a66', '#22232c'], path: ['#cdb98f', '#cfa97c', '#3a3840'],
   near:    ['#c9bda6', '#cbae8e', '#2c2f3c'], home: ['#b07a60', '#b5744f', '#463840'], home2: ['#c9bba2', '#cfae88', '#474a5c'], outside: ['#efe6d2', '#eecfa8', '#10131f'],
   sky: ['#79b4d8', '#6f7fae', '#0e1430'], horizon: ['#e6eee8', '#ffb789', '#2c355a'], ink: ['#4a382b', '#4a2f26', '#f5e8d0'], halo: ['#fff8ea', '#ffe6cb', '#1b2038'], sun: ['#fff4dc', '#ffb070', '#b9c0e0']
 };
@@ -155,11 +156,12 @@ const DRAW = {
   place: 'M8 25V13l8-6 8 6v12zM14 25v-6h4v6'
 };
 function signImage(name) {
-  const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 64; x.scale(2, 2);
-  if (name === 'brick') { // herringbone paving with stone edges, across the width of the street
-    const n = 64; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#a98a70'; x.fillRect(0, 0, n, n);
-    for (let j = 0; j < 16; j++) for (let i = 0; i < 8; i++) { const t = (i * 7 + j * 13) % 5; x.fillStyle = ['#a5836a', '#b08d73', '#9d7a62', '#b5957b', '#a98870'][t]; x.fillRect(i * 8 + (j % 2) * 4 + 0.5, j * 4 + 0.5, 7, 3); }
-    x.fillStyle = '#b5aa98'; x.fillRect(0, 0, n, 6); x.fillRect(0, 58, n, 6); x.fillStyle = '#8d8373'; for (let i = 0; i < n; i += 16) { x.fillRect(i, 0, 1, 6); x.fillRect(i, 58, 1, 6); }
+  const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = name === 'brick' ? 128 : 64; x.scale(2, 2);
+  if (name === 'brick') { // stone slabs in staggered rows with dark joints, a kerb of long stones at each edge (as in Street View, 2024)
+    const n = 128; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#8c7f72'; x.fillRect(0, 0, n, n);
+    const tone = ['#b3a597', '#a99b8e', '#bcae9f', '#a1958a', '#b6a291', '#ae9d90', '#c0b3a3'], r = k => (Math.sin(k * 127.1) * 43758.5) % 1;
+    for (let j = 0, y = 10; j < 9; j++) { const h = 11 + Math.floor(Math.abs(r(j + 1)) * 3), y1 = Math.min(y + h, n - 10); for (let i = 0, x0 = -Math.floor(Math.abs(r(j + 9)) * 14); x0 < n; i++) { const w = 13 + Math.floor(Math.abs(r(j * 31 + i)) * 12); x.fillStyle = tone[Math.floor(Math.abs(r(j * 17 + i * 5)) * tone.length)]; x.fillRect(x0 + 1, y + 1, w - 1.5, y1 - y - 1.5); x0 += w; } y = y1; if (y >= n - 10) break; }
+    for (const y of [0, n - 9]) { x.fillStyle = '#9a8f84'; x.fillRect(0, y, n, 9); x.fillStyle = '#7d7268'; for (let i = 0; i < n; i += 32) x.fillRect(i, y, 1.5, 9); }
     return x.getImageData(0, 0, n, n);
   } else if (DRAW[name]) {
     x.fillStyle = {pagoda: '#a6422f', stupa: '#c08a1e', pond: '#3f7f96', tap: '#3f7f96'}[name] || '#5d6f7d'; x.strokeStyle = '#fff6e6'; x.lineWidth = 2;

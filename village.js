@@ -42,6 +42,25 @@ const Village = (() => {
   for (const r of roads) for (let i = 1; i < r.line.length; i++) { const [a, b] = [r.line[i - 1], r.line[i]], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 10) || 1; for (let s = 0; s <= n; s++) for (const dx of [-12, 12]) for (const dz of [-12, 12]) put(roadGrid, key(a[0] + (b[0] - a[0]) * s / n + dx, a[1] + (b[1] - a[1]) * s / n + dz), r); }
   const homeAt = (x, z, not) => { for (const h of homeGrid.get(key(x, z)) || []) if (h !== not && !h.gone && Math.hypot(x - h.c[0], z - h.c[1]) <= h.r && hit(x, z, h.ring)) return h; return null; };
   const homeNear = (x, z, d) => { for (const h of homeGrid.get(key(x, z)) || []) if (!h.gone && Math.hypot(x - h.c[0], z - h.c[1]) < h.r + d && (hit(x, z, h.ring) || h.ring.some((p, i) => toSeg(x, z, p, h.ring[(i + 1) % h.ring.length]) < d))) return h; return null; };
+  { // The footprints come from satellite pictures and the streets from OpenStreetMap, so walls sometimes stand in the
+    // street or a pond. Move such corners back to the edge of the street; drop a home that stands in the middle of one.
+    const hard = r => !/path|footway|steps|track/.test(r.cls), wet = KHOKANA.water.filter(w => w[1]).map(w => { const r = dec(w[2]).map(xz), c = r.reduce((s, p) => [s[0] + p[0] / r.length, s[1] + p[1] / r.length], [0, 0]); return {ring: r.map(p => { const d = Math.hypot(p[0] - c[0], p[1] - c[1]) || 1, k = Math.max(0, d - 0.8) / d; return [c[0] + (p[0] - c[0]) * k, c[1] + (p[1] - c[1]) * k]; })}; }); // a little inside the bank
+    for (const h of homes) {
+      if (wet.some(w => h.ring.some(p => hit(p[0], p[1], w.ring)) || w.ring.some(p => hit(p[0], p[1], h.ring)) || hit(h.c[0], h.c[1], w.ring))) { h.gone = true; continue; }
+      const near = new Set(); for (const p of h.ring) for (const r of roadGrid.get(key(...p)) || []) if (hard(r)) near.add(r);
+      if (!near.size) continue;
+      let moved = false;
+      h.ring = h.ring.map(p => { let q = p;
+        for (const r of near) for (let i = 1; i < r.line.length; i++) { const a = r.line[i - 1], c = r.line[i], dx = c[0] - a[0], dz = c[1] - a[1], L2 = dx * dx + dz * dz; if (!L2) continue;
+          const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dz) / L2)), f = [a[0] + dx * t, a[1] + dz * t], d = Math.hypot(q[0] - f[0], q[1] - f[1]), hw = widthOf(r) / 2 + 0.15;
+          if (d < hw && t > 0 && t < 1) { const n = d > 0.01 ? [(q[0] - f[0]) / d, (q[1] - f[1]) / d] : [-dz / Math.sqrt(L2), dx / Math.sqrt(L2)]; q = [f[0] + n[0] * hw, f[1] + n[1] * hw]; moved = true; } }
+        return q; });
+      if (!moved) continue;
+      let a = 0; h.ring.forEach((p, i) => { const q = h.ring[(i + 1) % h.ring.length]; a += p[0] * q[1] - q[0] * p[1]; });
+      if (a < 0 || Math.abs(a) / 2 < Math.max(6, h.area * 0.45)) { h.gone = true; continue; } // folded over or mostly in the street
+      h.area = a / 2; h.c = h.ring.reduce((s, p) => [s[0] + p[0] / h.ring.length, s[1] + p[1] / h.ring.length], [0, 0]); h.r = Math.max(...h.ring.map(p => Math.hypot(p[0] - h.c[0], p[1] - h.c[1])));
+    }
+  }
   const roadDist = (x, z) => { let d = 99; for (const r of roadGrid.get(key(x, z)) || []) for (let i = 1; i < r.line.length; i++) d = Math.min(d, toSeg(x, z, r.line[i - 1], r.line[i]) - widthOf(r) / 2); return d; };
 
   // ---- Geometry, collected in blocks of 110 m so that only what is near and on screen is drawn ----

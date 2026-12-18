@@ -248,11 +248,11 @@ const homes = (() => {
     },
     reset() { for (const m of this.walls) m.material = Quality.level.lite ? liteMat : wallMat; this.map?.triggerRepaint(); },
     // Where 3D is drawn: scene metres of the middle and the reach, and 0-1 for how far homes have risen at this zoom.
-    // The middle lies a little ahead, because a tilted view shows more of what is in front.
+    // A circle round the middle of the view, a little larger when tilted, so that turning the map changes nothing.
     focus() {
-      const c = maplibregl.MercatorCoordinate.fromLngLat(this.map.getCenter(), 0), {reach} = Quality.level, a = this.map.getBearing() * Math.PI / 180, ahead = reach * 0.25 * Math.sin(this.map.getPitch() * Math.PI / 180);
+      const c = maplibregl.MercatorCoordinate.fromLngLat(this.map.getCenter(), 0), reach = Quality.level.reach * (1 + 0.25 * Math.sin(this.map.getPitch() * Math.PI / 180));
       const up = Math.min(1, Math.max(0, (this.map.getZoom() - 14.6) / 0.6));
-      return {x: (c.x - this.o.x) / this.k + Math.sin(a) * ahead, z: (c.y - this.o.y) / this.k - Math.cos(a) * ahead, reach, up: reach ? up * up * (3 - 2 * up) : 0};
+      return {x: (c.x - this.o.x) / this.k, z: (c.y - this.o.y) / this.k, reach, up: reach ? up * up * (3 - 2 * up) : 0};
     },
     render(gl, matrix) {
       const f = this.focus(), {details, trees} = Quality.level; if (!this.visible || !f.up) return;

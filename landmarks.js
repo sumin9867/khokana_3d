@@ -169,10 +169,27 @@ const Landmarks = (() => {
     {at: D(-14.9, -26.1), turn: -0.561, make: courtyard}, {at: D(2.6, -28.2), turn: -0.561, make: pondHouse}, {at: D(9.4, -17.2), turn: 2.678, make: shelter(TERRA)}, {at: D(15, -13), turn: 2.678, make: shelter(mat('#7c7a4c'))},
     {at: D(-476, -265), turn: -Village.water.fish.turn, make: fishPond, over: Village.water.fish.ring}, {at: [85.28556, 27.64318], turn: 0.6, make: arch}
   ];
+  // Models were placed by eye from photos; step any that stands on a street (OpenStreetMap) sideways off it.
+  for (const p of [...PLACES, ...EXTRAS]) if (p.make) {
+    p.built = p.make(); const geo = Models.merge(p.built), a = geo.attributes.position.array, foot = [];
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let k = 0; k < a.length; k += 3) if (a[k + 1] > 2.5) { x0 = Math.min(x0, a[k]); x1 = Math.max(x1, a[k]); z0 = Math.min(z0, a[k + 2]); z1 = Math.max(z1, a[k + 2]); }
+    if (x0 > x1 || p.built.turnless) continue;
+    for (let x = x0; x <= x1 + 0.01; x += Math.max(0.5, (x1 - x0) / 12)) for (let z = z0; z <= z1 + 0.01; z += Math.max(0.5, (z1 - z0) / 12)) foot.push([x * Math.cos(p.turn) + z * Math.sin(p.turn), -x * Math.sin(p.turn) + z * Math.cos(p.turn)]); // as the mesh is turned
+    for (let round = 0; round < 4; round++) {
+      const [cx, cz] = Village.xz(p.at); let moved = false;
+      for (const r of Village.roads) { if (/track|proposed/.test(r.cls)) continue; const hw = Village.widthOf(r) / 2 + 0.2;
+        for (let i = 1; i < r.line.length; i++) { const A = r.line[i - 1], C = r.line[i], L = Math.hypot(C[0] - A[0], C[1] - A[1]); if (L < 0.05 || Math.hypot((A[0] + C[0]) / 2 - cx, (A[1] + C[1]) / 2 - cz) > L / 2 + 30) continue;
+          const u = [(C[0] - A[0]) / L, (C[1] - A[1]) / L], n = [-u[1], u[0]], side = Math.sign((cx - A[0]) * n[0] + (cz - A[1]) * n[1]) || 1; let need = 0;
+          for (const [fx, fz] of foot) { const x = cx + fx, z = cz + fz, t = (x - A[0]) * u[0] + (z - A[1]) * u[1]; if (t < 0 || t > L) continue; need = Math.max(need, hw - ((x - A[0]) * n[0] + (z - A[1]) * n[1]) * side); }
+          if (need > 0.05) { p.at = Village.ll(cx + n[0] * side * need, cz + n[1] * side * need); moved = true; break; } }
+        if (moved) break; }
+      if (!moved) break;
+    }
+  }
   for (const h of Village.homes) {
     if (h.ref === 96136) h.fix = {trad: true, floors: 1, roof: true}; // small house beside Shikali
     for (const p of PLACES) if (p.clear) { const [x, z] = Village.xz(p.at); if (Math.hypot(x - h.c[0], z - h.c[1]) < p.clear || p.clear > 2 && Village.homeAt(x, z) === h) h.gone = true; }
   }
-  const models = () => [...PLACES.filter(p => p.make), ...EXTRAS].map(p => { const inner = p.make(), geo = Models.merge(inner), mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide})), g = new THREE.Group(); mesh.rotation.y = p.turn; g.add(mesh); g.at = p.at; g.spot = Village.xz(p.at); g.ground = p.over ? Math.max(...p.over.map(q => Village.ground(...q))) : Village.ground(...g.spot); return g; });
+  const models = () => [...PLACES.filter(p => p.make), ...EXTRAS].map(p => { const inner = p.built || p.make(), geo = Models.merge(inner), mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide})), g = new THREE.Group(); mesh.rotation.y = p.turn; g.add(mesh); g.at = p.at; g.spot = Village.xz(p.at); g.ground = p.over ? Math.max(...p.over.map(q => Village.ground(...q))) : Village.ground(...g.spot); return g; });
   return {PLACES, models};
 })();
